@@ -100,6 +100,7 @@ const (
 
 // ProgressView is the structured deploy overlay painted by the tray popup.
 type ProgressView struct {
+	Title      string // what the deploy does: "Windows setup" or "Software install"
 	OverallPct int
 	TaskPct    int
 	Phase      string
@@ -214,6 +215,7 @@ func Summarize(st Status, fetchErr error) View {
 	if prog != nil && (prog.OverallPct > 0 || prog.TaskPct > 0 || prog.Phase != "") && !deployTerminal {
 		pv := ProgressView{
 			Present:    true,
+			Title:      deployTitle(prog.Operation),
 			OverallPct: clampPct(prog.OverallPct),
 			TaskPct:    clampPct(prog.TaskPct),
 			Phase:      prog.Phase,
@@ -475,4 +477,13 @@ func formatDuration(seconds int) string {
 		return fmt.Sprintf("%dm %02ds", seconds/60, seconds%60)
 	}
 	return fmt.Sprintf("%dh %02dm", seconds/3600, (seconds%3600)/60)
+}
+
+// deployTitle names the deploy for the popup heading: a from-scratch run
+// installs Windows; anything else installs software in an existing guest.
+func deployTitle(operation string) string {
+	if strings.TrimSpace(operation) == "from-scratch" {
+		return "Windows setup"
+	}
+	return "Software install"
 }

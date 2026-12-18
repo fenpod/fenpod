@@ -423,3 +423,9 @@ func TestSummarizeStaleDeployFrameWithRunningTask(t *testing.T) {
 		t.Fatalf("headline=%q", v.Headline)
 	}
 }
+
+func TestDeployTitle(t *testing.T) {
+	if deployTitle("from-scratch") != "Windows setup" || deployTitle("apply-guest") != "Software install" || deployTitle("") != "Software install" {
+		t.Fatal("deployTitle")
+	}
+}

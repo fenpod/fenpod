@@ -276,6 +276,8 @@ func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
 	}
 	if pub := deployprogress.Active(); pub != nil {
 		pub.BeginPhase(deployprogress.PhaseCatalogPlan, "running fenpod.catalog-plan")
+		// Packages install inside the plan: follow the guest's step events.
+		defer pub.FollowGuestSteps(2 * time.Second)()
 	}
 	// Retry on agent restart / unreachable mid-job and exit-301 reboot passes.
 	var task agent.TaskRunResult

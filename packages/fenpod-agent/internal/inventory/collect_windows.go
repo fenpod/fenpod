@@ -90,8 +90,13 @@ func osVersionFromRegistry() (caption, version, build string) {
 	}
 	defer k.Close()
 	caption, _, _ = k.GetStringValue("ProductName")
-	version, _, _ = k.GetStringValue("CurrentVersion")
+	legacy, _, _ := k.GetStringValue("CurrentVersion")
 	build, _, _ = k.GetStringValue("CurrentBuildNumber")
+	display, _, _ := k.GetStringValue("DisplayVersion")
+	major, _, errMaj := k.GetIntegerValue("CurrentMajorVersionNumber")
+	minor, _, errMin := k.GetIntegerValue("CurrentMinorVersionNumber")
+	hasMajor := errMaj == nil && errMin == nil
+	caption, version = normalizeOSVersion(caption, legacy, build, display, int(major), int(minor), hasMajor)
 	return caption, version, build
 }
 

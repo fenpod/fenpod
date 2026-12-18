@@ -2744,7 +2744,7 @@ func cmdApply(args []string) error {
 			i++
 			vmName = args[i]
 		default:
-			return fmt.Errorf("unknown flag %s (usage: fenpod apply [--state FILE|--guest] [--dry-run] [--format json])", a)
+			return fmt.Errorf("unknown flag %s (usage: fenpod apply [--project DIR|--state FILE] [--plan FILE] [--guest] [--dry-run] [--format json|text]; see fenpod apply --help)", a)
 		}
 	}
 	if !guestOnly {

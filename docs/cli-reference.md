@@ -200,7 +200,7 @@ Apply the desired state to the guest (install packages, run steps).
 - Edition: Community · ⚠️ changes VMs/host
 
 ```sh
-fenpod apply [--project DIR | --state FILE | --from-state FILE] [--vm-name NAME] [--vm-dir DIR] [--plan] [--dry-run] [--resume] [--guest] [--skip-iso-download] [--skip-health-gate] [--from-scratch] [--format json|text]
+fenpod apply [--project DIR | --state FILE | --from-state FILE] [--vm-name NAME] [--vm-dir DIR] [--plan FILE] [--dry-run] [--resume] [--guest] [--skip-iso-download] [--skip-health-gate] [--from-scratch] [--format json|text]
 ```
 
 Example:
