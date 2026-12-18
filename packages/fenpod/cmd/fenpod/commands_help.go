@@ -35,7 +35,7 @@ var commandDocs = []cmdDoc{
 	// Getting started
 	{Name: "help", Group: "Getting started", Usage: "help [command]", Summary: "Show grouped commands, or one command's usage."},
 	{Name: "version", Group: "Getting started", Usage: "version [--format json|text]", Summary: "Print the Fenpod version and edition."},
-	{Name: "quickstart", Group: "Getting started", Usage: "quickstart [--template ID] [--goal G] [--new-project DIR] [--name N] [--id ID] [--run-up] [--skip-vm] [--skip-host-tools] [--from-scratch] [--no-interactive] [-y] [--force] [--format json|text]", Summary: "Guided first run: pick a template and write the project + state; then run: fenpod project up --from-scratch", Changes: true},
+	{Name: "quickstart", Group: "Getting started", Usage: "quickstart [DIR] [--template ID] [--goal G] [--new-project] [--name N] [--id ID] [--run-up] [--skip-vm] [--skip-host-tools] [--from-scratch] [--no-interactive] [-y] [--force] [--format json|text]", Summary: "Guided first run: pick a template and write the project + state; then run: fenpod project up --from-scratch", Changes: true},
 	{Name: "manual", Group: "Getting started", Usage: "manual [--format json|text]", Summary: "Print the built-in manual (workflows and commands)."},
 	{Name: "doctor", Group: "Getting started", Usage: "doctor [--vm-name NAME] [--project DIR] [--skip-qemu-check] [--from-scratch] [--format json|text]", Summary: "Check host readiness (QEMU, KVM, tools, edition policy) for running a Windows VM."},
 	{Name: "paths", Group: "Getting started", Usage: "paths [--format json|text]", Summary: "Show the directories Fenpod uses (cache, VMs, ISOs, config)."},
@@ -70,7 +70,7 @@ var commandDocs = []cmdDoc{
 	{Name: "mark-install-complete", Group: "VM lifecycle", Usage: "mark-install-complete [--vm-name NAME|--project DIR] [--format json|text]", Summary: "Record that Windows setup finished in a VM (for manual/attended installs).", Changes: true},
 
 	// Guest
-	{Name: "guest-agent", Group: "Guest", Usage: "guest-agent upgrade [--vm-name NAME] | ui-bridge [--next /ui/PATH] [--no-open] [--ttl SECONDS]", Summary: "Upgrade the in-guest Fenpod agent, or open its web UI (dashboard, jobs, catalog, logs) signed in.", Changes: true},
+	{Name: "guest-agent", Group: "Guest", Usage: "guest-agent upgrade [--vm-name NAME] | ui-bridge [--vm-name NAME] [--next /ui/PATH] [--no-open] [--ttl SECONDS]", Summary: "Upgrade the in-guest Fenpod agent, or open its web UI (dashboard, jobs, catalog, logs) signed in.", Changes: true},
 	{Name: "guest-tools", Group: "Guest", Usage: "guest-tools [--vm-name NAME|--project DIR] [--no-probe] [--provision-check] [--format json|text]", Summary: "Show the Fenpod guest tools (agent, tray) status in a VM."},
 	{Name: "check-guest", Group: "Guest", Usage: "check-guest [--vm-name NAME] [--project DIR] [--format json|text]", Summary: "Check that the guest agent answers and the guest is healthy."},
 	{Name: "guest-probe", Group: "Guest", Usage: "guest-probe [--vm-name NAME|--project DIR] [--format json|text]", Summary: "Probe the guest (OS, tools, agent) through the agent."},

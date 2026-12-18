@@ -406,3 +406,20 @@ func TestIconPlateMatchesStateAccent(t *testing.T) {
 		}
 	}
 }
+
+// A guest apply started after project up finished: the stale "complete" frame
+// must not hide the task that is running now.
+func TestSummarizeStaleDeployFrameWithRunningTask(t *testing.T) {
+	raw := `{"version":"0.1.0","setupPhase":"ready","ready":true,"uptimeSeconds":40,
+ "quiescence":{"windowsSetupComplete":true,"quiet":true},
+ "activity":{"activity":{"active":true,"taskType":"fenpod.catalog-plan",
+  "progress":{"overallPercent":100,"taskPercent":100,"taskStatus":"ok",
+  "message":"VM ready (guest apply not requested)"}}}}`
+	v := Summarize(status(t, raw), nil)
+	if v.Level != LevelBusy {
+		t.Fatalf("level=%v want busy", v.Level)
+	}
+	if strings.Contains(v.Headline, "not requested") || !strings.Contains(v.Headline, "fenpod.catalog-plan") {
+		t.Fatalf("headline=%q", v.Headline)
+	}
+}

@@ -54,7 +54,7 @@ Guided first run: pick a template and write the project + state; then run: fenpo
 - Edition: Community · ⚠️ changes VMs/host
 
 ```sh
-fenpod quickstart [--template ID] [--goal G] [--new-project DIR] [--name N] [--id ID] [--run-up] [--skip-vm] [--skip-host-tools] [--from-scratch] [--no-interactive] [-y] [--force] [--format json|text]
+fenpod quickstart [DIR] [--template ID] [--goal G] [--new-project] [--name N] [--id ID] [--run-up] [--skip-vm] [--skip-host-tools] [--from-scratch] [--no-interactive] [-y] [--force] [--format json|text]
 ```
 
 Example:
@@ -494,7 +494,7 @@ Upgrade the in-guest Fenpod agent, or open its web UI (dashboard, jobs, catalog,
 - Edition: Community · ⚠️ changes VMs/host
 
 ```sh
-fenpod guest-agent upgrade [--vm-name NAME] | ui-bridge [--next /ui/PATH] [--no-open] [--ttl SECONDS]
+fenpod guest-agent upgrade [--vm-name NAME] | ui-bridge [--vm-name NAME] [--next /ui/PATH] [--no-open] [--ttl SECONDS]
 ```
 
 Example:
