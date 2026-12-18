@@ -35,7 +35,7 @@ var commandDocs = []cmdDoc{
 	// Getting started
 	{Name: "help", Group: "Getting started", Usage: "help [command]", Summary: "Show grouped commands, or one command's usage."},
 	{Name: "version", Group: "Getting started", Usage: "version [--format json|text]", Summary: "Print the Fenpod version and edition."},
-	{Name: "quickstart", Group: "Getting started", Usage: "quickstart [--template ID] [--goal G] [--new-project DIR] [--name N] [--id ID] [--run-up] [--skip-vm] [--skip-host-tools] [--from-scratch] [--no-interactive] [-y] [--force] [--format json|text]", Summary: "Guided first run: pick a template and write the project + state; then run: fenpod project up --from-scratch", Changes: true},
+	{Name: "quickstart", Group: "Getting started", Usage: "quickstart [DIR] [--template ID] [--goal G] [--new-project] [--name N] [--id ID] [--run-up] [--skip-vm] [--skip-host-tools] [--from-scratch] [--no-interactive] [-y] [--force] [--format json|text]", Summary: "Guided first run: pick a template and write the project + state; then run: fenpod project up --from-scratch", Changes: true},
 	{Name: "manual", Group: "Getting started", Usage: "manual [--format json|text]", Summary: "Print the built-in manual (workflows and commands)."},
 	{Name: "doctor", Group: "Getting started", Usage: "doctor [--vm-name NAME] [--project DIR] [--skip-qemu-check] [--from-scratch] [--format json|text]", Summary: "Check host readiness (QEMU, KVM, tools, edition policy) for running a Windows VM."},
 	{Name: "paths", Group: "Getting started", Usage: "paths [--format json|text]", Summary: "Show the directories Fenpod uses (cache, VMs, ISOs, config)."},

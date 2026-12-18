@@ -122,6 +122,13 @@ func main() {
 	// Extension verbs (Pro) take precedence when registered, --help included
 	// (the extension prints its own help); generic help covers the rest.
 	if wantsGenericHelp(os.Args[1:]) {
+		// "fenpod project up --help" → the "project-up" entry when there is one.
+		if len(os.Args) > 3 && !isHelpFlag(os.Args[2]) {
+			if d, ok := lookupCommandDoc(cmdName + "-" + os.Args[2]); ok {
+				printCommandHelp(os.Stdout, d)
+				return
+			}
+		}
 		if d, ok := lookupCommandDoc(cmdName); ok {
 			printCommandHelp(os.Stdout, d)
 			return
@@ -2442,7 +2449,12 @@ func cmdVersion(args []string) error {
 // wantsGenericHelp reports whether "fenpod <verb> --help" should print the
 // built-in help: not when an extension handles the verb (it prints its own).
 func wantsGenericHelp(args []string) bool {
-	if len(args) < 1 || !firstArgIsHelp(args[1:]) {
+	if len(args) < 1 {
+		return false
+	}
+	// --help right after the command, or after its subcommand
+	// ("fenpod project up --help").
+	if !firstArgIsHelp(args[1:]) && !(len(args) > 2 && !strings.HasPrefix(args[1], "-") && firstArgIsHelp(args[2:])) {
 		return false
 	}
 	_, ext := ext.LookupHostCLI(args[0])
