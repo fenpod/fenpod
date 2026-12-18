@@ -94,7 +94,7 @@ export FENPOD_AGENT_TASKS_FALLBACK=0
 fenpod agent-gate-checklist --vm-name <VM_NAME>   # (scripts/agent-gate-checklist.sh wraps this)
 ```
 
-See [agent-first-branch.md](https://github.com/fenpod/fenpod/blob/main/docs/architecture/agent-first-branch.md) and [agent-ps-migration.md](https://github.com/fenpod/fenpod/blob/main/docs/architecture/agent-ps-migration.md) for the §18.2 checklist.
+See [agent-ps-migration.md](https://github.com/fenpod/fenpod/blob/main/docs/architecture/agent-ps-migration.md) for the §18.2 checklist.
 
 Options: `--from-scratch`, `--no-create-vm`, `--skip-vm`, `--apply-guest`, `--teardown`, `--preflight`. Run `./scripts/e2e-qemu-local.sh --help`.
 

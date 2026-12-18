@@ -104,7 +104,7 @@ Port forwards also accept **`HOST_PORT`** / **`GUEST_PORT`** / **`NAT_RULE_NAME`
 
 ### Environment variable prefix
 
-Use the **`FENPOD_`** prefix only — keep names short. **Do not** introduce `FENPOD_HARNESS_`, `FENPOD_MANAGER_`, or other elongated prefixes. Code reads overrides via `fenpod_env()` (`FENPOD_<SUFFIX>`). Legacy longer prefixes are not supported.
+Use the **`FENPOD_`** prefix only — keep names short. **Do not** introduce `FENPOD_HARNESS_`, `FENPOD_MANAGER_`, or other elongated prefixes. Code reads overrides through `packages/fenpod/internal/env` (`FENPOD_<SUFFIX>`). Legacy longer prefixes are not supported.
 
 ## Visual identity
 

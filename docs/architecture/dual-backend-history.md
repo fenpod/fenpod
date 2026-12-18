@@ -110,10 +110,11 @@ Use this for **QEMU scratch → guest apply**. Signed **2026-10-06** (`e2e-agent
 
 ## Related modules
 
+The file names below are from the removed Python host; the Go equivalents live under `packages/fenpod/internal/` (`agent`, `qemu`, `executor`).
+
 | Area | Files |
 |------|-------|
 | Guest exec factory | `drivers/factory.py`, `drivers/protocols.py` |
 | Agent | `drivers/guest/agent_backend.py`, `agent_client.py`, `agent_tasks.py` |
 | NAT ports | `drivers/network/nat_ports.py` |
 | Convergence | `executor/guest_convergence.py` |
-| Remaining work tracker | [remaining-work-2026-10.md](remaining-work-2026-10.md) |

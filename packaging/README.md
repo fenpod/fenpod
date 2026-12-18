@@ -155,7 +155,7 @@ To pin a **commit** instead of `main`, use a `raw.githubusercontent.com/.../<sha
 
 Re-running the installer replaces the binary in place (atomic rename).
 
-**Removed:** `--python`, `--pypi`, and `--venv-only` exit with a "no longer supported" error — the Python host (`fenpod` on PyPI, pipx, shared venv) was removed on 2026-11-17. If you still have it, run **`pipx uninstall fenpod`** (and `pipx uninstall sumex-ref-env`) and reinstall with **`./install.sh`**.
+**Not supported:** `--python`, `--pypi`, and `--venv-only` exit with a "no longer supported" error. They belonged to a Python host that was removed on 2026-11-17, before the first public release; `fenpod` is a single Go binary and was never published to PyPI under this name.
 
 ---
 
@@ -181,7 +181,7 @@ The formula builds the Community binary with Go and pulls **qemu**, **xorriso**,
 FENPOD_VERSION=v0.1.0 ./scripts/release-assets.sh   # all public release assets -> dist/release/
 ```
 
-`FENPOD_HOST_IMPL=python` is rejected everywhere. Live e2e: `./scripts/e2e-qemu-local.sh`. The Microsoft ISO browser fallback drives a locally installed **Chrome/Chromium** via chromedp — **`fenpod image install-browser`** reports which browser it found (`FENPOD_CHROME_PATH` overrides); no Playwright or pip is involved. When Microsoft's bot protection rejects the automated browser, `fenpod image download <id> --interactive` opens a visible Chrome window for the user to complete the picker (Fenpod passively captures the link), and `--manual` opens the user's default browser and asks for the link to be pasted.
+Live e2e: `./scripts/e2e-qemu-local.sh`. The Microsoft ISO browser fallback drives a locally installed **Chrome/Chromium** via chromedp — **`fenpod image install-browser`** reports which browser it found (`FENPOD_CHROME_PATH` overrides); no Playwright or pip is involved. When Microsoft's bot protection rejects the automated browser, `fenpod image download <id> --interactive` opens a visible Chrome window for the user to complete the picker (Fenpod passively captures the link), and `--manual` opens the user's default browser and asks for the link to be pasted.
 
 ---
 
@@ -196,7 +196,7 @@ Install **`qemu-system-x86_64`** or **`qemu-system-aarch64`** from your distribu
 | Symptom | What to try |
 |---------|-------------|
 | `fenpod: command not found` | Add **`~/.local/bin`** (or your `--bin-dir`) to **`PATH`**. |
-| Old Python `fenpod` still first on `PATH` | **`pipx uninstall fenpod`**, remove any `~/.local/share/fenpod/venv`, then re-run **`./install.sh`**; check with **`fenpod version --format json`** (`"implementation":"go"`). |
+| Another `fenpod` is first on `PATH` | Run **`command -v fenpod`** and remove or reorder the other entry, then check with **`fenpod version --format json`** (`"implementation":"go"`). |
 | No release binary for your platform / tag | Install **Go 1.25+** and re-run (`--go`), or set **`FENPOD_RELEASE_TAG`**. |
 | `Checksum mismatch` | Re-download; if it persists, the release asset and `SHA256SUMS` disagree — report it. |
 | Remote install needs `git` | Only for the Go-build fallback — use **`--release`**, or clone and run **`./install.sh`**. |

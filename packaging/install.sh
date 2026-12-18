@@ -67,7 +67,7 @@ Examples:
   ./install.sh --go                           # build from this checkout (needs go)
   ./install.sh --release                      # download the Community release binary
   ./install.sh --from-dir dist/fenpod-host    # install a locally built release binary
-  ./install.sh --bin-dir /tmp/wb --skip-host-tools
+  ./install.sh --bin-dir /tmp/fenpod-bin --skip-host-tools
   curl -fsSL https://raw.githubusercontent.com/fenpod/fenpod/main/install.sh | bash
 
 Source selection (default):
@@ -103,14 +103,14 @@ Environment:
   NO_COLOR=1                    Disable ANSI colors
   FENPOD_INSTALL_FORCE_COLOR=1  Enable colors even when stdout is not a TTY
 
-Removed (Python host is gone): --python, --pypi, --venv-only, pipx, Playwright.
+Not supported: --python, --pypi, --venv-only (they belonged to a Python host removed
+before the first public release; fenpod is a single Go binary).
 EOF
 }
 
 removed_flag() {
-  ui_err "$1 is no longer supported: the Python host (fenpod / pipx / PyPI) was removed."
-  ui_info "fenpod is a single Go binary now. Use ./install.sh (default), --go, or --release."
-  ui_info "Uninstall an old Python host with: pipx uninstall fenpod (if present)."
+  ui_err "$1 is not supported: the Python host it belonged to was removed."
+  ui_info "fenpod is a single Go binary. Use ./install.sh (default), --go, or --release."
   exit 2
 }
 

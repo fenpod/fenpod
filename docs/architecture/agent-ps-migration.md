@@ -8,7 +8,7 @@ This document describes how **structured Go tasks** in `packages/fenpod-agent` r
 
 | Question | Status |
 |----------|--------|
-| **WinRM vs agent as guest control plane** | **Decided and shipped** — agent-only. WinRM backend + `pywinrm` removed (PR #6 / `feat/agent-replace-winrm-and-ps`). `FENPOD_GUEST_EXEC` is ignored. |
+| **WinRM vs agent as guest control plane** | **Decided and shipped** — agent-only. WinRM backend + `pywinrm` removed (2026-10, before this repository's public history). `FENPOD_GUEST_EXEC` is ignored. |
 | **§18.2 live G1–G14 (existing VM)** | **Done** 2026-10-06 — first automated pass on pre-scratch VM. |
 | **§18.2 scratch QEMU sign-off** | **Done** 2026-10-06 — first scratch `gate-20261006T071412Z.json`; post-§18.3 restamp `gate-20261006T095914Z.json` + `last-scratch-green.json` (`from_scratch: true`). |
 | **Delete guest orchestration `.ps1` (§18.3)** | **Done** 2026-10-06 — ISO ships agent bootstrap + specialize copy; catalog/RDP/virtio/provision PS removed. Remaining: `Stage-FenpodProvisioning.ps1`, `Fenpod-SetupLog.ps1`, `Tail-FenpodGuestLogs.ps1`, recipes, project `guest_script` / `post_script`. |

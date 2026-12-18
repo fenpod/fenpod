@@ -19,7 +19,7 @@ Do not copy code blindly; Fenpod is **CLI-first**, **declarative state**, and **
 - **Graphics:** virtio-gpu/virgl/ANGLE when available; otherwise ramfb/pixman through CocoaSpice. See UTM `Documentation/Graphics.md`.
 - **macOS:** QEMU may run in a separate process; IOSurface shared by ID to the UI.
 
-**Fenpod today:** Headless ARM launch uses `ramfb` + USB input only; automation is **fenpod-agent**. **The host CLI is Go only** (`packages/fenpod`, `./scripts/fenpod` / `./scripts/build-fenpod.sh` → `bin/fenpod`). The Python orchestrator was removed on 2026-11-17 (`FENPOD_HOST_IMPL=python` is rejected); Sumex/TARDOC, the ISO browser fallback (chromedp), and live e2e (`./scripts/e2e-qemu-local.sh`) all run through the Go CLI — see [docs/architecture/python-host-deprecation.md](docs/architecture/python-host-deprecation.md) and [host-python-to-go-migration.md](docs/architecture/host-python-to-go-migration.md). Study UTM for future **interactive display / SPICE**.
+**Fenpod today:** Headless ARM launch uses `ramfb` + USB input only; automation is **fenpod-agent**. **The host CLI is Go only** (`packages/fenpod`, `./scripts/fenpod` / `./scripts/build-fenpod.sh` → `bin/fenpod`). The Python orchestrator was removed on 2026-11-17 (`FENPOD_HOST_IMPL=python` is rejected); Sumex/TARDOC, the ISO browser fallback (chromedp), and live e2e (`./scripts/e2e-qemu-local.sh`) all run through the Go CLI — see [docs/architecture/python-host-deprecation.md](docs/architecture/python-host-deprecation.md). Study UTM for future **interactive display / SPICE**.
 
 ### Quickemu (selective; Linux host strength)
 
@@ -39,7 +39,7 @@ Do not copy code blindly; Fenpod is **CLI-first**, **declarative state**, and **
 - `docs/qemu.md` — **Clean reinstall:** `./scripts/qemu-from-scratch.sh` or `project up --from-scratch`
 - `packages/fenpod/internal/qemu/launch.go` — Go QEMU argv / HVF / ramfb launch
 - `docs/architecture/external-inspiration.md`
-- `docs/architecture/python-host-deprecation.md` — Phase 6 Go-vs-Python history; migration complete (Python removed 2026-11-17)
+- `docs/architecture/python-host-deprecation.md` — history note: what replaced the Python host (removed 2026-11-17) and the design rules carried over
 
 ## Guest agent and PowerShell migration
 

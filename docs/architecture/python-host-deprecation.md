@@ -1,100 +1,34 @@
-# Python host deprecation (Phase 6)
+# Python host: history note
 
-> **Status: complete — the Python host was removed on 2026-11-17** (commit `e4bd6dc`, "remove the Python orchestrator").
-> `packages/fenpod-orchestrator`, the PyPI distributions (`fenpod`, `sumex-ref-env`, `tardoc-engine`),
-> `requirements*.txt`, `pytest.ini`, `.python-version`, and all repo Python scripts are gone. `FENPOD_HOST_IMPL=python`
-> is rejected everywhere; the only host CLI is the Go `fenpod` (`./scripts/build-fenpod.sh` → `bin/fenpod`, dispatched
-> by `./scripts/fenpod`; release binaries via `./scripts/release-edition.sh community|pro` → `dist/fenpod-host/`).
->
-> | Was (Python) | Now (Go) |
-> |--------------|----------|
-> | pipx / PyPI `fenpod`, `install.sh --python/--pypi/--venv-only` | `./install.sh` (Go build or GitHub Release binary); `packaging/homebrew/fenpod-go.rb` |
-> | `fenpod test-host`, TARDOC pytest | `fenpod tardoc-validate` (Pro) |
-> | `sumex-staging-manifest` | `fenpod sumex-staging write\|verify` (Pro) |
-> | Playwright Chromium helper (`image install-browser`) | chromedp drives a local Chrome/Chromium; `fenpod image install-browser` only reports it |
-> | Python helper scripts (JSON, PowerShell validation, ISO pick/research/analyze, catalog signing, agent gate, UI bridge) | `fenpod json get\|exists`, `fenpod validate-powershell`, `fenpod image pick-iso\|research-releases\|analyze-iso-drop`, `fenpod catalog sign\|refresh-publish`, `fenpod agent-gate-checklist`, `fenpod guest-agent ui-bridge` |
-> | `host-pytest` deploy steps | `host-check` (declarative TOML) / `host-script` |
-> | pytest suites, `scripts/host-parity.sh` | `./scripts/run-tests.sh` (Go only), `scripts/host-contract.sh`; live: `./scripts/e2e-qemu-local.sh` (Tier 2 via Go CLI, `--skip-vm`) |
-> | `packages/fenpod-orchestrator/windows-vm/`, `QEMU.md`, `DUAL_BACKEND.md` | `packages/windows-vm/`, [docs/qemu.md](../qemu.md), [dual-backend-history.md](dual-backend-history.md) |
->
-> The rest of this page is kept as the historical record of the deprecation; commands below have been updated where they would otherwise fail.
+The host CLI is the Go `fenpod` binary (`packages/fenpod`). An earlier Python implementation of the host, with its pytest suites, pipx/PyPI install paths and helper scripts, was replaced step by step and removed on 2026-11-17, before this repository's public history starts. Nothing in this repository needs Python.
 
-The **default host CLI** is the Go binary (`packages/fenpod`). The PyPI package
-**`fenpod`** (`packages/fenpod-orchestrator`) remains available for:
+This page replaces the former migration plan (`host-python-to-go-migration.md`) and deprecation log. It keeps only what a reader of older notes may still need.
 
-| Surface | Why Python remains |
-|---------|-------------------|
-| Sumex / TARDOC workloads | Domain packages stay Python |
-| `fenpod test-host` | Pytest runner |
-| Playwright Chromium helper | `fenpod image install-browser` shells to Python |
+## What replaced what
 
-## Install Go host
+| Was (Python host) | Now (Go host) |
+|-------------------|---------------|
+| pipx / PyPI install; `install.sh --python`, `--pypi`, `--venv-only` | `./install.sh` (Go build from a checkout, or the GitHub Release binary); `packaging/homebrew/fenpod-go.rb`. The old flags exit with an error |
+| `FENPOD_HOST_IMPL=python` | Rejected by `install.sh` and `scripts/e2e-qemu-local.sh` |
+| pytest suites, `scripts/host-parity.sh` | `./scripts/run-tests.sh` (Go only), `scripts/host-contract.sh`; live VM: `./scripts/e2e-qemu-local.sh` |
+| `host-pytest` deploy steps | `host-check` (declarative TOML) or `host-script`; `fenpod project verify` fails on `host-pytest` with a clear error |
+| Python helper scripts (JSON, PowerShell validation, ISO pick, agent gate, UI bridge) | `fenpod json get\|exists`, `fenpod validate-powershell`, `fenpod image pick-iso`, `fenpod agent-gate-checklist`, `fenpod guest-agent ui-bridge` |
+| Catalog signing and ISO research scripts | `fenpod catalog sign\|refresh-publish`, `fenpod image research-releases\|analyze-iso-drop` (Fenpod Pro maintainer commands) |
+| Playwright Chromium helper for the Microsoft ISO picker | chromedp drives a locally installed Chrome/Chromium (browser fallback: Fenpod Pro) |
+| `fenpod test-host`, TARDOC pytest | `fenpod tardoc-validate` (Fenpod Pro) |
+| `sumex-staging-manifest` | `fenpod sumex-staging write\|verify` (Fenpod Pro) |
+| OCR for install-phase detection (`fenpod[ocr]`) | Template matching with alpha masks only; `FENPOD_INSTALL_PHASE_OCR` has no effect |
+| `packages/fenpod-orchestrator/windows-vm/`, `QEMU.md`, `DUAL_BACKEND.md` | `packages/windows-vm/`, [docs/qemu.md](../qemu.md), [dual-backend-history.md](dual-backend-history.md) |
 
-```bash
-./packaging/install.sh             # Go build from a checkout, else GitHub Release binary
-./packaging/install.sh --go        # require a Go build
-./packaging/install.sh --release   # prebuilt release binary (the old --python is rejected)
-./scripts/build-fenpod.sh
-brew install --HEAD ./packaging/homebrew/fenpod-go.rb
-./scripts/release-fenpod-host.sh   # dist/fenpod-host/fenpod-<os>-<arch> + SHA256SUMS
-```
+## Design rules carried over
 
-CI uploads the same multi-arch directory as a workflow artifact on every `fenpod-host` job.
+The migration plan listed behaviour the Go host had to keep. These rules still hold:
 
-Repo-local `./scripts/fenpod` and `scripts/e2e-qemu-local.sh` use Go only
-(`FENPOD_HOST_IMPL=python` is rejected since 2026-11-17).
-
-## Removal criteria
-
-Do not remove the orchestrator package from CI or PyPI until:
-
-1. Live G3.6 passes — **done** 2026-10-09 (`FENPOD_HOST_IMPL=go` from-scratch + apply-guest + Tier 2 on `fenpod-test-arm64`)
-2. Docs / Homebrew / install scripts point at Go by default (R4) — **landed**
-3. Sumex/TARDOC entrypoints do not require the Python `fenpod` Click app — **done** 2026-11-17 (`fenpod tardoc-validate`, `fenpod sumex-staging`); Python removed
-
-## R3 waiver (CI mirror) — partially shrunk 2026-10-09
-
-Keep Python pytest + PyPI for Sumex/TARDOC / `fenpod test-host` (criterion 3).
-Host-surface CI smokes moved off the Click app:
-
-| Was (Python host) | Now |
-|-------------------|-----|
-| `run-tests.sh --setup-host` | Go `bin/fenpod` / `scripts/fenpod` |
-| `run-tests.sh --smoke` (validate/apply-state) | Go host |
-| CI `test` job host smokes | `fenpod-host` + Go `--smoke` on 3.12 ubuntu |
-
-Still Python in CI: orchestrator/sumex/tardoc pytest, split-package install,
-qemu-linux launch-argv parity tests. Do not drop PyPI until criterion 3.
-
-## Offline closeout (2026-10-07)
-
-Landed without live VM destroy:
-
-- Go default for `./scripts/fenpod`, `install.sh` (toolchain present), Homebrew `fenpod-go.rb`
-- Guest apply: catalog-plan + `guest_script` / `guest_url_catalog` / `agent_task` / `agent_upgrade`
-- Observability: `ui.log`, guest-control NDJSON, failure diagnostics
-- `doctor --from-scratch`, create-vm flag aliases, env parity (`VM_HOSTNAME`, `GUEST_URL_CATALOG_*`)
-- `host-parity.sh --phase 6` (now `scripts/host-contract.sh`) + `go-host-smoke`
-
-## Live G3.6 (2026-10-09)
-
-Proven on Apple Silicon with Go host:
-
-```bash
-# Safe readiness check (no wipe):
-./scripts/e2e-qemu-local.sh --preflight
-
-# Live G3.6 (DESTROYS VM disk under ~/.fenpod/qemu/):
-FENPOD_E2E_ALLOW_DESTROY=1 \
-  ./scripts/e2e-qemu-local.sh --from-scratch --apply-guest
-```
-
-`e2e-qemu-local.sh` defaults to `FENPOD_HOST_IMPL=go`. The script auto-picks
-`WINDOWS_ISO` from iso-drop (arch-aware) when unset. Stop other QEMU VMs that
-bind the same hostfwd ports (18080 / 3389 / 34228) before create-vm.
-
-Live scars addressed in the same pass:
-
-- IIS on ARM64: native app pools (`enableEmulationOnWinArm64:false`) + AspNetCoreModuleV2 registration
-- Agent `PUT /v1/files`: Windows-safe replace (rename-over-existing / AV locks)
-
+- **Fail closed.** Partial success is failure; overrides are explicit (`FENPOD_SETUPCOMPLETE_WARN_ONLY`, `FENPOD_PROVISIONING_ALLOW_PARTIAL`, `FENPOD_APPLY_HEALTH_GATE_WARN_ONLY`).
+- **Failures must be debuggable:** headline, every error line, log paths, guest log tails and the agent `/ui/`.
+- **Two HTTP channels:** artifact HTTP on `:18765` for bulk files and progress, agent HTTP on `:18080→8080` for control. The agent is not a file server.
+- **Install handoff is a policy state machine**, not "eject the ISO": see [docs/qemu.md](../qemu.md).
+- **Guest exec is agent-only.** WinRM is not coming back: see [agent-ps-migration.md](agent-ps-migration.md).
+- **SetupComplete must finish before catalog apply.** An existing disk never re-runs it; recreate with `--from-scratch`.
+- **Declarative projects are the product.** Workloads live in projects and catalog overlays, not in the CLI: see [generic-projects.md](generic-projects.md) and [ADR 0002](adr/0002-cli-ux-declarative-state.md).
+- **Tests are the behavioural spec**, and a from-scratch VM run is the release gate: see [docs/e2e-local.md](../e2e-local.md).
