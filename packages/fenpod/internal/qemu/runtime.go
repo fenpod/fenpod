@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -52,6 +53,24 @@ func ImageManifestID(vmDir string) string {
 				}
 			}
 		}
+	}
+	return defaultImageManifestID(vmDir)
+}
+
+// defaultImageManifestID is used when the launch spec names no image (a local
+// --windows-iso). It must follow the VM architecture: phase templates are captured
+// per image, and an x64 guest matched against ARM64 references misread a normal
+// Setup window as a setup error dialog and aborted the install.
+func defaultImageManifestID(vmDir string) string {
+	base := strings.ToLower(filepath.Base(vmDir))
+	if strings.HasSuffix(base, "-amd64") || strings.HasSuffix(base, "-x64") {
+		return "win11-client-amd64"
+	}
+	if strings.HasSuffix(base, "-arm64") {
+		return "win11-client-arm64"
+	}
+	if runtime.GOARCH == "amd64" {
+		return "win11-client-amd64"
 	}
 	return "win11-client-arm64"
 }
