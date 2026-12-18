@@ -310,7 +310,7 @@ func ResolveImageIndex(iso string) (ResolveIndexResult, error) {
 
 	wim := findInstallWimNear(abs)
 	if wim == "" && strings.EqualFold(filepath.Ext(abs), ".iso") {
-		tmp := filepath.Join(os.TempDir(), fmt.Sprintf("fenpod-wim-%d", time.Now().UnixNano()))
+		tmp := filepath.Join(wimScratchBase(), fmt.Sprintf("fenpod-wim-%d", time.Now().UnixNano()))
 		extracted, err := extractInstallWimFromISO(abs, tmp)
 		if err == nil {
 			wim = extracted
@@ -335,4 +335,20 @@ func ResolveImageIndex(iso string) (ResolveIndexResult, error) {
 		DefaultImageIndex,
 	)
 	return res, nil
+}
+
+// wimScratchBase is where install.wim is extracted (several GB) to read its editions.
+// It avoids os.TempDir(): on many Linux systems /tmp is a small RAM-backed tmpfs and
+// the extraction fills it. Order: FENPOD_SCRATCH_DIR, the user cache dir, os.TempDir().
+func wimScratchBase() string {
+	if d := strings.TrimSpace(os.Getenv("FENPOD_SCRATCH_DIR")); d != "" {
+		return d
+	}
+	if c, err := os.UserCacheDir(); err == nil && c != "" {
+		d := filepath.Join(c, "fenpod", "scratch")
+		if err := os.MkdirAll(d, 0o755); err == nil {
+			return d
+		}
+	}
+	return os.TempDir()
 }
