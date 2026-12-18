@@ -67,7 +67,7 @@ expect_path guest_url_catalog_item_timeout_sec "600"
 echo "host-contract: paths/env defaults OK"
 
 HELP_OUT="$("$BIN" help)"
-for cmd in create-vm destroy-vm automate resume diagnose watch-setup guest-agent image setup-host quickstart update upgrade manual host unattend install-phase cache apply-state vm-screenshot vm-input guest-service guest-probe guest-recipe json validate-powershell; do
+for cmd in create-vm destroy-vm automate resume diagnose watch-setup guest-agent image setup-host quickstart update upgrade manual host unattend install-phase cache apply vm-screenshot vm-input guest-service guest-probe guest-recipe json validate-powershell; do
   grep -q "$cmd" <<<"$HELP_OUT" || fail "help missing command: $cmd"
 done
 echo "host-contract: help commands OK"
@@ -75,7 +75,7 @@ echo "host-contract: help commands OK"
 # catalog sources merge + cache mirror --from-state (offline)
 printf 'dependencies: []\n' >"$TMP/target.yaml"
 CACHE_OUT="$(FENPOD_SKIP_REMOTE_CATALOG=1 "$BIN" cache mirror --from-state "$TMP/target.yaml" --skip-toolchain --format json 2>&1)" || true
-if grep -q 'requires Fenpod Pro' <<<"$CACHE_OUT"; then
+if grep -qE 'requires Fenpod Pro|is a Fenpod Pro feature' <<<"$CACHE_OUT"; then
   [[ "$FENPOD_EDITION" == "community" ]] || fail "cache mirror blocked unexpectedly for edition=$FENPOD_EDITION: $CACHE_OUT"
   echo "host-contract: cache mirror skipped (Community edition)"
 else
