@@ -74,6 +74,7 @@ func EnsureMinimalRepackedInstallISO(opts Options) (*Result, error) {
 		return nil, err
 	}
 
+	removeStaleRepackDirs(opts.CacheDir, staleRepackAge)
 	work, err := os.MkdirTemp(opts.CacheDir, "fenpod-iso-repack-attended-")
 	if err != nil {
 		return nil, err
