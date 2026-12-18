@@ -121,7 +121,7 @@ func TestApplyGuestPhases(t *testing.T) {
 	if sum != 100 {
 		t.Fatalf("sum=%d", sum)
 	}
-	if overallPct(phases, 0, 50) != 10 { // catalog 20 * 50% = 10
+	if overallPct(phases, 0, 50) != 37 { // catalog 75 * 50% = 37
 		t.Fatalf("got %d", overallPct(phases, 0, 50))
 	}
 }

@@ -46,7 +46,7 @@ var commandDocs = []cmdDoc{
 	{Name: "state", Group: "Projects & state", Usage: "state init|show|add|remove|validate|plan|apply …", Summary: "Edit and apply the desired guest state (apps, bundles, image) of a project.", Changes: true},
 	{Name: "validate-state", Group: "Projects & state", Usage: "validate-state <file> [--format json]", Summary: "Validate a state file (same as: state validate)."},
 	{Name: "plan-state", Group: "Projects & state", Usage: "plan-state <file> [--format json]", Summary: "Show what applying a state file would do (same as: state plan)."},
-	{Name: "apply", Group: "Projects & state", Alias: "apply-state", Usage: "apply [--project DIR | --state FILE | --from-state FILE] [--vm-name NAME] [--vm-dir DIR] [--plan] [--dry-run] [--resume] [--guest] [--skip-iso-download] [--skip-health-gate] [--from-scratch] [--format json|text]", Summary: "Apply the desired state to the guest (install packages, run steps).", Changes: true},
+	{Name: "apply", Group: "Projects & state", Alias: "apply-state", Usage: "apply [--project DIR | --state FILE | --from-state FILE] [--vm-name NAME] [--vm-dir DIR] [--plan FILE] [--dry-run] [--resume] [--guest] [--skip-iso-download] [--skip-health-gate] [--from-scratch] [--format json|text]", Summary: "Apply the desired state to the guest (install packages, run steps).", Changes: true},
 	{Name: "apply-state", Group: "Projects & state", Usage: "apply-state … (alias of apply)", Summary: "Alias of apply.", Changes: true},
 
 	// Catalog

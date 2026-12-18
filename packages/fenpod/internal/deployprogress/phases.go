@@ -24,8 +24,8 @@ func FromScratchPhases() []PhaseWeight {
 		{ID: PhaseCreateVM, Weight: 5},
 		{ID: PhaseWaitGuest, Weight: 25},
 		{ID: PhasePostSetupReboot, Weight: 5},
-		{ID: PhaseCatalogPlan, Weight: 15},
-		{ID: PhaseGuestPackages, Weight: 40},
+		{ID: PhaseCatalogPlan, Weight: 45}, // catalog packages install inside this step
+		{ID: PhaseGuestPackages, Weight: 10},
 		{ID: PhaseVerify, Weight: 10},
 	}
 }
@@ -33,8 +33,8 @@ func FromScratchPhases() []PhaseWeight {
 // ApplyGuestPhases are host-owned phases for apply-guest only.
 func ApplyGuestPhases() []PhaseWeight {
 	return []PhaseWeight{
-		{ID: PhaseCatalogPlan, Weight: 20},
-		{ID: PhaseGuestPackages, Weight: 70},
+		{ID: PhaseCatalogPlan, Weight: 75}, // catalog packages install inside this step
+		{ID: PhaseGuestPackages, Weight: 15},
 		{ID: PhaseVerify, Weight: 10},
 	}
 }
