@@ -117,7 +117,7 @@ grep -q 'guest-service' "$TMP/help.txt"
 ! "$BIN" guest-service >/dev/null 2>&1
 grep -q 'cache' "$TMP/help.txt"
 grep -q 'vm-screenshot' "$TMP/help.txt"
-grep -q 'apply-state' "$TMP/help.txt"
+grep -qE '(^|[[:space:]])apply([[:space:]]|$)' "$TMP/help.txt"
 if [[ "$FENPOD_EDITION" == "community" ]]; then
   echo "go-host-smoke: cache commands skipped (Community edition)"
 else
