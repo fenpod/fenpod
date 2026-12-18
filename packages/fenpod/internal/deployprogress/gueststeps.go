@@ -81,20 +81,25 @@ func lastGuestStep(path string, offset int64) (int64, *progress.Event) {
 	return offset, last
 }
 
-// guestStepPct maps "step N of M" to a percent: a step counts once it is done.
+// guestStepPct maps "step N of M" to a percent: a finished step counts fully,
+// the step that is running counts half, so the bar moves during a long install.
 func guestStepPct(ev progress.Event) (int, string) {
-	done := ev.Step - 1
+	halves := 2*ev.Step - 1 // step N running: N-1 done + half of N
 	switch ev.Status {
 	case progress.StatusOK, progress.StatusSkipped, progress.StatusError:
-		done = ev.Step
+		halves = 2 * ev.Step
 	}
-	if done < 0 {
-		done = 0
+	if halves < 0 {
+		halves = 0
 	}
-	pct := done * 100 / ev.Total
+	pct := halves * 100 / (2 * ev.Total)
+	what := strings.TrimSpace(ev.PackageID)
+	if what == "" {
+		what = strings.TrimSpace(ev.Message)
+	}
 	msg := fmt.Sprintf("%d of %d", ev.Step, ev.Total)
-	if id := strings.TrimSpace(ev.PackageID); id != "" {
-		msg = fmt.Sprintf("%s (%d of %d)", id, ev.Step, ev.Total)
+	if what != "" {
+		msg = fmt.Sprintf("%s (%d of %d)", what, ev.Step, ev.Total)
 	}
 	return pct, msg
 }

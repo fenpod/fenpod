@@ -28,10 +28,13 @@ func TestLastGuestStepReadsOnlyNewLines(t *testing.T) {
 		t.Fatalf("got %+v", ev)
 	}
 	pct, msg := guestStepPct(*ev)
-	if pct != 50 || msg != "chrome (3 of 4)" {
+	if pct != 62 || msg != "chrome (3 of 4)" {
 		t.Fatalf("pct=%d msg=%q", pct, msg)
 	}
 	if pct, _ := guestStepPct(progress.Event{Step: 4, Total: 4, Status: progress.StatusOK}); pct != 100 {
 		t.Fatalf("last ok step: %d", pct)
+	}
+	if pct, msg := guestStepPct(progress.Event{Step: 1, Total: 2, Status: progress.StatusRunning, Message: "winget install Postman.Postman"}); pct != 25 || msg != "winget install Postman.Postman (1 of 2)" {
+		t.Fatalf("first running step: %d %q", pct, msg)
 	}
 }
