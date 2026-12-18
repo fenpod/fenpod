@@ -1,4 +1,4 @@
-> **Status (2026-10):** Guest exec is **agent-only**. WinRM backend and `pywinrm` are **removed**. `FENPOD_GUEST_EXEC` is ignored. This file is kept as a **historical / NAT reference** plus the remaining §18.2 sign-off checklist for PowerShell deletion.
+> **Status (2026-10):** Guest exec is **agent-only**. WinRM backend and `pywinrm` are **removed**. `FENPOD_GUEST_EXEC` is ignored. This file is kept as a **historical / NAT reference**; the §18.2 checklist below was signed on 2026-10-06 and the PowerShell orchestration scripts were removed after it.
 >
 > Current policy: [docs/architecture/agent-ps-migration.md](../../docs/architecture/agent-ps-migration.md).
 
@@ -15,13 +15,12 @@ flowchart TB
 
   GUEST --> AGENT["Agent HTTP<br/>18080 to 8080"]
   HYP --> QEMU["QEMU<br/>runtime.hypervisor: qemu"]
-  HYP --> UTM["UTM optional GUI<br/>not required for automation"]
 ```
 
 | Concept | What varies | Current default |
 |---------|-------------|-----------------|
 | **Guest exec backend** | How the host runs commands on the guest | **Agent HTTP only** (`:18080→8080`). WinRM removed. |
-| **Hypervisor** | How the VM is launched | QEMU (`runtime.hypervisor: qemu`); UTM is optional GUI — see [UTM.md](../../packages/windows-vm/UTM.md) |
+| **Hypervisor** | How the VM is launched | QEMU (`runtime.hypervisor: qemu`), the only hypervisor |
 
 **Agent vs PowerShell** (script retention, §18.2 gate): [docs/architecture/agent-ps-migration.md](../../docs/architecture/agent-ps-migration.md).
 
@@ -88,7 +87,6 @@ Fenpod targets **QEMU** for macOS and Linux (`runtime.hypervisor: qemu`).
 
 - **Details:** [docs/qemu.md](../qemu.md) — env vars, clean reinstall, install handoff.
 - **E2E:** [docs/e2e-local.md](../../docs/e2e-local.md) — Tier 3 scratch install via `./scripts/e2e-qemu-local.sh` / `e2e-agent-qemu-local.sh`.
-- **Optional GUI:** [UTM.md](../../packages/windows-vm/UTM.md) — Apple Silicon QEMU front-end; not required for automation.
 
 ---
 
@@ -110,10 +108,11 @@ Use this for **QEMU scratch → guest apply**. Signed **2026-10-06** (`e2e-agent
 
 ## Related modules
 
+The file names below are from the removed Python host; the Go equivalents live under `packages/fenpod/internal/` (`agent`, `qemu`, `executor`).
+
 | Area | Files |
 |------|-------|
 | Guest exec factory | `drivers/factory.py`, `drivers/protocols.py` |
 | Agent | `drivers/guest/agent_backend.py`, `agent_client.py`, `agent_tasks.py` |
 | NAT ports | `drivers/network/nat_ports.py` |
 | Convergence | `executor/guest_convergence.py` |
-| Remaining work tracker | [remaining-work-2026-10.md](remaining-work-2026-10.md) |

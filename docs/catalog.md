@@ -9,9 +9,9 @@ editLink: https://github.com/fenpod/fenpod/edit/main/docs/catalog.md
 
 The catalog keeps Windows setup **reproducible and verifiable** — part of Fenpod’s disposable, scriptable workflow.
 
-Fenpod ships a **public catalog** (`fenpod-catalog.json`) with Windows image aliases, host-staged installers (exe/msi/zip), winget/choco packages, and bundles. For **testing Windows apps from macOS or Linux**, start with **`bundle:windows-app-testing`** (WinGet, WebView2, VC++ redists, Git, .NET 8, Chrome). The optional Sumex example uses **`bundle:vc-ace-prerequisites`** (alias `sumex-prerequisites`) — **Sumex validator binaries are never in the catalog**. The catalog is published on GitHub Pages and updated without a new CLI release.
+Fenpod ships a **public catalog** (`fenpod-catalog.json`) with Windows image aliases, host-staged installers (exe/msi/zip), winget/choco packages, and bundles. For **testing Windows apps from macOS or Linux**, start with **`bundle:windows-app-testing`** (WinGet, WebView2, VC++ redists, Git, .NET 8, Chrome). The optional Sumex example uses **`bundle:vc-ace-prerequisites`** (alias `sumex-prerequisites`) — **Sumex validator binaries are never in the catalog**. The catalog is published on the Fenpod website and updated without a new CLI release.
 
-**URLs (GitHub Pages):**
+**URLs:**
 
 - Catalog: `https://fenpod.com/fenpod-catalog.json`
 - Signature: `https://fenpod.com/fenpod-catalog.json.sig`
@@ -47,7 +47,7 @@ The signed catalog (`fenpod-catalog.json`) is JSON with four main areas:
 | `bundles` | Ordered lists of package specs (e.g. `bundle:windows-app-testing`) |
 | `host_tools` | Prerequisites on the Mac/Linux host (e.g. `qemu`) |
 
-**Image manifest** (separate file, same Pages site) lists download URLs and QEMU hints per ISO id (`win11-client-arm64`, `win11-client-x64`, …).
+**Image manifest** (separate file, same site) lists download URLs and QEMU hints per ISO id (`win11-client-arm64`, `win11-client-x64`, …).
 
 ### Bundles (public catalog)
 
@@ -126,13 +126,17 @@ Provider reference (not merged at runtime): [`examples/catalog/providers.referen
 }
 ```
 
-**Host tool** — license gate before `fenpod host install`:
+**Host tool** — how `fenpod host install` finds and installs a prerequisite on this host:
 
 ```json
 "qemu": {
   "display_name": "QEMU",
   "target": "host",
-  "legal": { "policy": "required_before_install", "document_id": "qemu-puel" }
+  "detect": { "command": "qemu-system-aarch64", "version_flag": "--version" },
+  "by_host_platform": {
+    "darwin:arm64": { "provider": "brew", "formula": "qemu" },
+    "linux:amd64": { "provider": "documented", "install_url": "https://www.qemu.org/download/" }
+  }
 }
 ```
 
@@ -163,10 +167,10 @@ install:
   - windows-terminal:latest
 ```
 
-**Example workload with project overlay** — public `dependencies:` first, then project bundle:
+**Example workload with project overlay** — public `dependencies:` first, then project bundle. This is the Sumex/TARDOC example, a **Fenpod Pro** pack (the project directory is a stub README in the Community repository):
 
 ```yaml
-# projects/sumex-tardoc-reference/state/target.yaml
+# projects/sumex-tardoc-reference/state/target.yaml (Fenpod Pro pack)
 dependencies:
   - vc-redist-x86:latest
   - vc-redist-x64:latest
@@ -175,11 +179,11 @@ install:
   - bundle:sumex-tardoc-workload   # from catalog.merge.json (guest_script + guest_url_catalog)
 ```
 
-Full files: [`windows-app-testing.yaml`](https://github.com/fenpod/fenpod/blob/main/examples/state/windows-app-testing.yaml), [`dev-minimal`](https://github.com/fenpod/fenpod/tree/main/projects/dev-minimal), [`sumex-tardoc-reference`](https://github.com/fenpod/fenpod/tree/main/projects/sumex-tardoc-reference).
+Full files: [`windows-app-testing.yaml`](https://github.com/fenpod/fenpod/blob/main/examples/state/windows-app-testing.yaml), [`dev-minimal`](https://github.com/fenpod/fenpod/tree/main/projects/dev-minimal).
 
 ### Project catalog overlay (`catalog.merge.json`)
 
-Teams add packages and bundles beside the public catalog (merged by priority). Example from the Sumex reference project:
+Teams add packages and bundles beside the public catalog (merged by priority). Example from the Sumex reference project (Fenpod Pro pack):
 
 ```json
 {
@@ -243,9 +247,9 @@ For licensed or dynamic URLs, declare a manifest validated against `guest-url-ca
 Validate and apply:
 
 ```bash
-fenpod catalog validate-url-manifest projects/sumex-tardoc-reference/manifest/guest-downloads.url-catalog.json
-fenpod project state plan projects/sumex-tardoc-reference/state/target.yaml
-fenpod project up --project projects/sumex-tardoc-reference --apply-guest
+fenpod catalog validate-url-manifest projects/my-app/manifest/guest-downloads.url-catalog.json
+fenpod project state plan projects/my-app/state/target.yaml
+fenpod project up --project projects/my-app --apply-guest
 ```
 
 ### Example-only catalog (`fenpod-catalog.example.json`)
@@ -263,21 +267,21 @@ fenpod catalog source add local ./catalog/local.json --project --priority 50
 
 Describe the VM stack in **`state/target.yaml`** (pointed to by `fenpod.toml`).
 
-- **`dependencies:`** — catalog specs applied **first** (e.g. `vc-redist-x86:latest`, `ace-32:latest`, or `bundle:sumex-prerequisites` from the public catalog).
+- **`dependencies:`** — catalog specs applied **first** (e.g. `vc-redist-x86:latest`, `ace-32:latest`, or `bundle:vc-ace-prerequisites` from the public catalog).
 - **`install:`** — workload specs (winget, project `guest_script`, **`guest_url_catalog`**, project-local bundles).
 
 **`guest_url_catalog`** (project catalog overlay): declarative JSON manifest of URLs to download inside the guest, with optional `silent_args` for unattended exe/msi/zip install. Validate a manifest before apply:
 
 ```bash
-fenpod catalog validate-url-manifest projects/sumex-tardoc-reference/manifest/guest-downloads.url-catalog.json
+fenpod catalog validate-url-manifest projects/my-app/manifest/guest-downloads.url-catalog.json
 ```
 
-Schema: `packages/fenpod/share/schema/guest-url-catalog-v1.schema.json`. Example: [`projects/sumex-tardoc-reference/manifest/guest-downloads.url-catalog.json`](../projects/sumex-tardoc-reference/manifest/guest-downloads.url-catalog.json).
+Schema: `packages/fenpod/share/schema/guest-url-catalog-v1.schema.json`. A complete manifest ships with the Sumex example of Fenpod Pro (`projects/sumex-tardoc-reference/manifest/guest-downloads.url-catalog.json` in the Pro pack; not in the Community repository).
 
 ```bash
 fenpod project state init
 fenpod project state add win11pro
-fenpod project state add bundle:sumex-prerequisites   # example workload: VC++/ACE only (not Sumex validators)
+fenpod project state add bundle:vc-ace-prerequisites  # VC++ x86/x64 runtimes + 32-bit ACE
 fenpod project state show
 fenpod project state plan      # JSON plan + catalog resolution
 fenpod project state apply     # host: ISO + staged exe/msi
@@ -309,23 +313,24 @@ host:
 
 ```bash
 fenpod project state plan   # shows host_tools + install recipe for this machine
-fenpod host legal show qemu
-fenpod host legal accept qemu   # record acceptance (TTY or --accept-license)
-fenpod host install qemu        # license gate → install → qemu-system-* detect
-fenpod host status qemu
+fenpod host status qemu         # installed? which version?
+fenpod host install qemu        # install (brew on macOS) → qemu-system-* detect
+fenpod host legal show qemu     # licence notes of a host tool, when its catalog entry has any
 ```
 
 ### License acceptance (EULAs)
 
-Third-party tools (e.g. QEMU) ship **URLs and policy** in the catalog `legal` block — not full license text. Fenpod records acceptance in `~/.config/fenpod/acceptances.json` keyed by document id and catalog digest.
+A host tool entry may carry a `legal` block: a summary, an `acceptance` mode and `documents` (id, title, URL) — never the full licence text. **The public catalog needs none today:** its only host tool is QEMU, which is free software (GPL-2.0) installed from Homebrew or your distribution, so `fenpod host install qemu` asks for nothing. The mechanism exists for team catalogs that add tools with a EULA.
 
-| Policy | Behavior |
-|--------|----------|
-| `required_before_install` | `fenpod host install` blocked until accepted |
-| `installer_ui` | After `brew install --cask`, wait for Oracle's GUI — press Enter in the terminal when done |
-| `documented` | Print install URL; you install manually, then `fenpod host status` |
+| `acceptance` | Behavior |
+|--------------|----------|
+| `informational` (default) | Shown by `fenpod host legal show <tool>`; nothing to accept |
+| `required_before_install` | `fenpod host install <tool>` stops until every listed document is accepted |
+| `installer_ui` / `delegated` | Not enforced by Fenpod (the licence step is left to the tool's own installer or package manager) |
 
-Non-interactive: `--accept-license qemu-puel` or `FENPOD_ACCEPT_LICENSES=qemu-puel`.
+Accept on the command line (there is no interactive prompt): `fenpod host install <tool> --accept-license <document-id>` (repeat per document), `--yes` to accept all listed documents, or `FENPOD_ACCEPT_LICENSES=<id>[,<id>…]`. `fenpod host legal accept <tool>` records it without installing. Acceptances are stored in `~/.config/fenpod/acceptances.json`, keyed by tool, document id and catalog digest.
+
+Install providers for host tools: `brew` (formula), `brew_cask`, and `documented` (prints the install URL; you install it yourself, then check with `fenpod host status <tool>`).
 
 Guest installs use **fenpod-agent** guest exec (short paths under `C:\ProgramData\fenpod\scripts\`):
 
@@ -409,5 +414,5 @@ Package entries in the public catalog include `sha256` for Microsoft redistribut
 
 ## Guest agent tasks
 
-Catalog apply uses structured fenpod-agent tasks by default (`fenpod.catalog-plan`, `fenpod.catalog-package`, …). Set `FENPOD_AGENT_TASKS_FALLBACK=1` only if you need PowerShell harness fallback during validation. See [agent ↔ PS migration policy](https://github.com/fenpod/fenpod/blob/main/docs/architecture/agent-ps-migration.md).
+Catalog apply uses structured fenpod-agent tasks by default (`fenpod.catalog-plan`, `fenpod.catalog-package`, …). There is no PowerShell fallback any more (`FENPOD_AGENT_TASKS_FALLBACK` is ignored). See [agent ↔ PS migration policy](https://github.com/fenpod/fenpod/blob/main/docs/architecture/agent-ps-migration.md).
 

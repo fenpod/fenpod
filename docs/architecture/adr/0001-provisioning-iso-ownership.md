@@ -5,6 +5,8 @@ editLink: https://github.com/fenpod/fenpod/edit/main/docs/architecture/adr/0001-
 
 # ADR 0001 — Provisioning ISO (`tardoc-provisioning.iso`) ownership
 
+> **Historical (2026-04).** Written for the removed Python host (`fenpod-orchestrator`). Today the provisioning ISO is `fenpod-provisioning.iso`, built by the Go host (`fenpod build-provisioning-iso`, `packages/fenpod/internal/provision`); it carries the guest agent and first-boot scripts only. The Sumex-specific files named below are not in this repository: that workload is a Fenpod Pro pack and installs through catalog steps, not through the ISO. The decision that still stands: the ISO builder is generic and owned by the host CLI.
+
 - **Status:** Accepted (monorepo: orchestrator + sumex-ref-env)
 - **Date:** 2026-04-05
 - **Context:** The secondary ISO built by **`fenpod build-provisioning-iso`** packs **SYSTEM-time** guest files: **`provision-sumex-prerequisites.ps1`** and helpers from **`sumex-ref-env`** (`packages/sumex-ref-env/`), optional **`AccessDatabaseEngine.exe`** from **`packages/fenpod-orchestrator/windows-vm/`**, optional **`bin/sumex-staging/*.exe`**, and **`Install-SumexValidators.ps1`**. Orchestration code lives in **`fenpod-orchestrator`** (`build_provisioning_iso.py`).

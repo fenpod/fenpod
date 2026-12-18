@@ -1,5 +1,7 @@
 # Tray popup Windows compatibility audit
 
+> **Fenpod Pro feature — design note.** The popup card described here is part of the Pro guest agent (private Pro overlay; `popup_layout.go` and `popup_windows.go` are not in this repository). The Community agent shows a status icon with a tooltip and a menu (opt-in with `FENPOD_AGENT_TRAY=1`).
+
 Audited 2026-10-27. This is an API/source audit plus build and portable-test coverage, not a claim that every Windows release has been exercised in a guest.
 
 ## Intended platform coverage

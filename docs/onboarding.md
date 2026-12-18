@@ -7,7 +7,7 @@ editLink: https://github.com/fenpod/fenpod/edit/main/docs/onboarding.md
 
 # Getting started with Fenpod
 
-This guide is the **recommended entry point**. It explains what the project is for, what you need on your machine, and **which steps to run in order** for your goal. Deeper reference material (install scripts, VM troubleshooting, TARDOC spec, env vars) is linked at each step — not dumped upfront.
+This guide is the **recommended entry point**. It explains what the project is for, what you need on your machine, and **which steps to run in order** for your goal. Deeper reference material (install scripts, VM troubleshooting, env vars) is linked at each step — not dumped upfront.
 
 **Related:** [Editions](editions.md) · [Install](https://fenpod.com/install) · [Windows ISO](https://fenpod.com/windows-iso) (before any VM) · [Repository README](https://github.com/fenpod/fenpod/blob/main/README.md).
 
@@ -18,8 +18,8 @@ This guide is the **recommended entry point**. It explains what the project is f
 | | |
 |--|--|
 | **Is** | A **CLI-native** tool (macOS / Linux) to create **disposable local Windows environments** for testing, debugging, and automation — QEMU guests, signed catalog, declarative `state/target.yaml`, scriptable from install to teardown. |
-| **Is not** | A cloud VM platform or a generic hypervisor GUI. It does **not** bypass vendor license screens — it records your acceptance and helps install QEMU where the catalog supports it (e.g. Homebrew on macOS). |
-| **Also includes (optional)** | An **example application project** — Sumex / TARDOC reference automation ([Track C](#track-c--example-sumex-tardoc-reference-vm), [Track E](#track-e-parity-against-your-tardoc-service)). **Sumex binaries are never distributed** by Fenpod; see [licenses](licenses.md). |
+| **Is not** | A cloud VM platform or a generic hypervisor GUI. It does **not** grant licences for Windows or other third-party software: you bring your own ISO and follow the vendors' terms (see [licenses](licenses.md)). |
+| **Example workload (Fenpod Pro)** | Sumex / TARDOC reference automation is documented here as a named example of a **Pro** workload ([Track C](#track-c-sumex-tardoc-reference-vm-fenpod-pro-example), [Track E](#track-e-parity-against-your-tardoc-service-fenpod-pro-example)). The Community repository only has stub READMEs for it. **Sumex binaries are never distributed** by Fenpod; see [licenses](licenses.md). |
 | **CLI** | **`fenpod`** — orchestration, VM lifecycle, catalog/state, guest recipes, host checks. A single Go binary (no Python runtime). Pro builds add example-workload helpers such as **`fenpod sumex-staging`** / **`fenpod tardoc-validate`** (no Sumex `.exe` is ever shipped). |
 | **Repo** | Community repo **`fenpod`** on GitHub; product name **Fenpod**. |
 
@@ -27,7 +27,7 @@ This guide is the **recommended entry point**. It explains what the project is f
 
 Some workflows — patient data, proprietary integrations, regulated environments — should **not** be sent to shared CI runners, public cloud VMs, or remote hosted Windows desktops. Fenpod keeps **execution on your machine**: offline-capable, GUI-debuggable, under your governance. Use cases and comparisons: [Fenpod website](https://fenpod.com).
 
-For the **optional Sumex / TARDOC example workload**, read the [repository README — example workload](https://github.com/fenpod/fenpod/blob/main/README.md#example-workload-sumex--tardoc-not-part-of-the-core-product) after you pick a path below.
+For the **optional Sumex / TARDOC example workload** (Fenpod Pro), read the [repository README — example workload](https://github.com/fenpod/fenpod/blob/main/README.md#example-workload-sumex--tardoc-not-part-of-the-core-product) after you pick a path below.
 
 ---
 
@@ -39,12 +39,12 @@ Check these **before** following a track. Skipping a row is the most common reas
 |-------------|------------|--------|
 | **Go 1.25+** | Building `fenpod` from a checkout (`./scripts/build-fenpod.sh`, `./install.sh` in a clone) | Not needed when you install a prebuilt release binary (`./install.sh --release` or the curl one-liner). No Python is required anywhere. |
 | **git** | Clone-based install; Go-build fallback of the curl installer | Not required when the curl installer can download a release binary (`install.sh --release`). |
-| **Network** | Clone, release download, Sumex downloads, ISO fetch | Sumex binaries are **your** licence responsibility — see [licenses](licenses.md). |
-| **QEMU 7.2+** | **Mandatory** for tracks **C** and **D** (any VM) | Install on the host before `create-vm` / `project up`. Use **`fenpod host install qemu`** (license prompt + install + verify) or install manually. See [QEMU (mandatory for VMs)](#qemu-mandatory-for-vm-tracks) below. |
-| **Windows guest ISO** | **Mandatory** for tracks **C** and **D** | Must match **host OS + CPU** (Intel Mac / Linux x86_64 vs Apple Silicon / Linux arm64) and use **Windows 11 Pro** on client SKUs — see **[Windows installation ISO](https://fenpod.com/windows-iso)** (after QEMU, **before** `create-vm` / `automate`). |
+| **Network** | Clone, release download, ISO fetch, package downloads | For the Sumex example (Fenpod Pro), the Sumex binaries are **your** licence responsibility — see [licenses](licenses.md). |
+| **QEMU 7.2+** | **Mandatory** for tracks **C**, **D** and **F** (any VM) | Needed on the host before `create-vm` / `project up`. `./install.sh` and **`fenpod setup-host --install`** install it when missing, or install it yourself. QEMU is free software (GPL-2.0): there is no licence to accept. See [QEMU (mandatory for VMs)](#qemu-mandatory-for-vm-tracks) below. |
+| **Windows guest ISO** | **Mandatory** for tracks **C**, **D** and **F** | Must match **host OS + CPU** (Intel Mac / Linux x86_64 vs Apple Silicon / Linux arm64) and use **Windows 11 Pro** on client SKUs — see **[Windows installation ISO](https://fenpod.com/windows-iso)** (after QEMU, **before** `create-vm` / `automate`). |
 | **Disk / RAM** | VM tracks | Tens of GB for ISO + VM disk; guest RAM per `image-manifest.json`. |
 
-**Platform:** CI covers **Linux** and **macOS** hosts. Developing **on Windows** may work but is not automated in CI.
+**Platform:** macOS and Linux hosts. CI runs the Linux jobs on every pull request and push to `main`; the macOS host tests and the Windows builds of the guest agent run weekly or on demand. Windows is not supported as the *host*.
 
 ### QEMU (mandatory for VM tracks)
 
@@ -58,12 +58,12 @@ Fenpod is built around **QEMU**. For any workflow that creates or drives a Windo
    ```
    Use `--skip-host-tools` only for CI/offline.
 2. **Already have `fenpod`:** `fenpod setup-host --install` (brew / apt / dnf / pacman for missing packages).
-3. **License-guided QEMU only** (optional alternative):
+3. **QEMU only** (optional alternative):
    ```bash
-   fenpod host legal show qemu
-   fenpod host install qemu     # accept → install → verify qemu-system-*
+   fenpod host status qemu      # is it installed, which version
+   fenpod host install qemu     # macOS: brew install qemu; Linux: prints the install page
    ```
-   On **macOS with Homebrew**, the catalog may use `brew install --cask qemu` after you accept the license. Oracle’s installer may still show a **GUI license step** — complete it, then press **Enter** in the terminal.
+   On Linux, `fenpod setup-host --install` is the command that installs the distribution packages. QEMU is free software (GPL-2.0): there is no licence to accept.
 4. Confirm **`qemu-system-* --version`** in a new shell.
 
 | Host | Typical install |
@@ -103,7 +103,7 @@ fenpod quickstart                # writes the project + state (no VM yet)
 fenpod project up --from-scratch # downloads the ISO, installs Windows unattended, starts the guest agent
 ```
 
-The wizard **offers QEMU install** when needed (license prompt first). Skip with `--skip-host-tools` or use `--install-host-tools` / `--yes` in scripts.
+The wizard checks the host tools (the same checks as `fenpod setup-host`) and tells you what is missing; it installs nothing. Install missing tools with `fenpod setup-host --install`. `--skip-host-tools` skips the QEMU check, and `--yes` (`-y`) takes the defaults without prompting, for scripts.
 
 Non-interactive (CI / state file only):
 
@@ -111,15 +111,15 @@ Non-interactive (CI / state file only):
 fenpod quickstart /path/to/workspace --yes --template dev-minimal --skip-vm --skip-host-tools
 ```
 
-Full dev desktop with catalog QEMU install (non-interactive license + install), then the VM:
+Host tools first, then the project and the VM, without prompts:
 
 ```bash
-fenpod host install qemu --yes --accept-license qemu-puel
-fenpod quickstart . --yes --template dev-minimal --skip-host-tools
+fenpod setup-host --install
+fenpod quickstart . --yes --template dev-minimal
 fenpod project up --from-scratch
 ```
 
-The wizard runs `doctor`-style checks, `fenpod update`, writes `fenpod.toml`, initializes state (`win11pro` + `bundle:dev-desktop` or Sumex stack), and plans resolution. It never creates a VM: run `fenpod project up --from-scratch` next.
+The wizard runs the host checks, then writes `fenpod.toml` and `state/target.yaml` (image `win11pro`; for the default `dev-minimal` goal: `bundle:windows-app-testing`, PowerShell 7 and Windows Terminal). It never creates a VM: run `fenpod project up --from-scratch` next.
 
 ---
 
@@ -132,9 +132,9 @@ flowchart TD
   start([What do you want to do?])
   start --> A[Contribute / run tests — no VM]
   start --> B[Install fenpod CLI only]
-  start --> C[Sumex TARDOC reference VM]
+  start --> C[Sumex TARDOC reference VM - Pro example]
   start --> D[Generic Windows dev VM]
-  start --> E[Test my own TARDOC REST API]
+  start --> E[Test my own TARDOC REST API - Pro example]
   start --> F[Catalog-driven dev VM]
 
   A --> A1[Track A]
@@ -149,9 +149,9 @@ flowchart TD
 |-------|----------------|-----|----------------|
 | **[A — Contributor](#track-a-contributor-clone-and-tests-no-vm)** | Clone the repo, run the **offline** Go test suites, maybe extend code | No | ~10 min |
 | **[B — CLI install](#track-b-install-clis-only)** | Install `fenpod` on the host without a full dev checkout | No* | ~5 min |
-| **[C — Example: Sumex/TARDOC](#track-c--example-sumex-tardoc-reference-vm)** | Optional **example workload** (validators you download; not shipped by Fenpod) | **Yes** — **QEMU required** | Hours (QEMU + ISO + Sumex downloads) |
-| **[D — Generic Windows dev](#track-d--generic-windows-dev-vm)** | **Primary VM path** — Windows + host artifact HTTP for **.NET / Rust**, your apps | **Yes** — **QEMU required** | Hours (QEMU + ISO + install) |
-| **[E — Parity vs your API](#track-e-parity-against-your-tardoc-service)** | Compare your REST implementation to Sumex / scenarios | Maybe | Varies |
+| **[C — Example: Sumex/TARDOC (Fenpod Pro)](#track-c-sumex-tardoc-reference-vm-fenpod-pro-example)** | Optional **example workload**, needs a Pro build and the Pro pack (validators you download; not shipped by Fenpod) | **Yes** — **QEMU required** | Hours (QEMU + ISO + Sumex downloads) |
+| **[D — Generic Windows dev](#track-d-generic-windows-dev-vm)** | **Primary VM path** — Windows + host artifact HTTP for **.NET / Rust**, your apps | **Yes** — **QEMU required** | Hours (QEMU + ISO + install) |
+| **[E — Parity vs your API (Fenpod Pro)](#track-e-parity-against-your-tardoc-service-fenpod-pro-example)** | Compare your REST implementation to Sumex / scenarios (`fenpod tardoc-validate`, Pro) | Maybe | Varies |
 | **[F — Catalog-driven dev VM](#track-f-catalog-driven-windows-dev-vm)** | Declarative `state/target.yaml` + signed public catalog (Win11 + prerequisites) | **Yes** — QEMU required | ~1–2 h |
 
 \*Track B installs the CLI only. Before **Track C** or **D**, you **must** install **QEMU** and a **Windows ISO** ([QEMU](#qemu-mandatory-for-vm-tracks), [Windows ISO](https://fenpod.com/windows-iso)). Use Track A or a clone if you need the full test suite or want to build from source.
@@ -170,10 +170,10 @@ These terms appear in later steps and in **`fenpod manual`**.
 | **Workspace** | Your application tree. Often the **same directory** as the harness when you work in-repo; can be **separate** with **`fenpod.toml`** + dual shares. |
 | **`fenpod.toml`** | Project file at the **workspace root**: harness path, workspace path, VM name, deploy steps. **Not** the same as JSON validator-state files. |
 | **`automate`** | Legacy one-shot pipeline: ISO → VM → optional profile-specific steps. **Prefer** `fenpod project up --project … --apply-guest` when using `state/target.yaml`. |
-| **`setup-host`** | Host checklist: tools, manifests, agent binary — **requires QEMU on PATH for VM work** (verifies `qemu-system-*`; does **not** install QEMU). |
-| **`FENPOD_*` env vars** | Optional overrides (share name, NAT ports, profile). Short prefix only — see [defaults in BRANDING.md](https://github.com/fenpod/fenpod/blob/main/docs/BRANDING.md#defaults-tardoc-focused-not-product-names). |
+| **`setup-host`** | Host checklist: tools, manifests, agent binary — **requires QEMU on PATH for VM work** (verifies `qemu-system-*`; with `--install` it installs missing QEMU / xorriso / p7zip through brew, apt, dnf or pacman). |
+| **`FENPOD_*` env vars** | Optional overrides (share name, NAT ports, profile). Short prefix only — see [defaults in BRANDING.md](https://github.com/fenpod/fenpod/blob/main/docs/BRANDING.md#defaults). |
 | **Three “state” ideas** | (1) **`fenpod.toml`** + **`state/target.yaml`** = desired stack (catalog aliases, `install:` specs). (2) **JSON state files** = `validate-state` / `plan-state` / `apply-state`. (3) **`.cache/fenpod/last-run.json`** = apply bookkeeping. |
-| **Public catalog** | **`fenpod-catalog.json`** on GitHub Pages (signed `.sig`, APT-style **`catalog source`** overlays). See **[Fenpod catalog](https://fenpod.com/catalog)**. |
+| **Public catalog** | **`fenpod-catalog.json`** served from <https://fenpod.com> (signed `.sig`, APT-style **`catalog source`** overlays). See **[Fenpod catalog](https://fenpod.com/catalog)**. |
 
 ### Host verification steps (`fenpod project verify`)
 
@@ -187,7 +187,7 @@ These terms appear in later steps and in **`fenpod manual`**.
 
 ---
 
-## Track A — Contributor (clone and tests, no VM)
+## Track A: Contributor (clone and tests, no VM)
 
 **Goal:** Verify the checkout and run tests **without** QEMU.
 
@@ -231,27 +231,26 @@ These terms appear in later steps and in **`fenpod manual`**.
 
 ### Next
 
-- **Track D** for a generic dev VM, or **Track C** only for the optional Sumex/TARDOC example.
-- [TARDOC implementation spec](https://github.com/fenpod/fenpod/blob/main/packages/tardoc-engine/docs/official/TARDOC_IMPLEMENTATION_SPEC.md) for compliance context.
+- **Track D** for a generic dev VM, or **Track C** only for the optional Sumex/TARDOC example (Fenpod Pro).
 - [Architecture notes](https://github.com/fenpod/fenpod/tree/main/docs/architecture) (in-repo) for risks and ADRs.
 
 ---
 
 ## Local VM end-to-end testing (e2e)
 
-**Goal:** Prove the full Fenpod pipeline on **your machine** (QEMU + Windows guest). This is **not** run on GitHub PR CI — see [e2e-local.md](e2e-local.md).
+**Goal:** Prove the full Fenpod pipeline on **your machine** (QEMU + Windows guest). This is **not** run in GitHub CI — see [e2e-local.md](e2e-local.md).
 
 | Tier | When | Command |
 |------|------|---------|
 | **1** | Every commit / CI | `./scripts/run-tests.sh` (Go only, no VM) |
 | **2** | VM already running | `./scripts/e2e-qemu-local.sh --skip-vm` (Go CLI gates: guest agent ping, destroy-vm dispatch) |
-| **3** | First-time or full rebuild | `./scripts/e2e-qemu-local.sh` (uses [`projects/e2e-test/`](https://github.com/fenpod/fenpod/tree/main/projects/e2e-test), VM name **`FenpodE2e`**) |
+| **3** | First-time or full rebuild | `./scripts/e2e-qemu-local.sh` (uses [`projects/test/`](https://github.com/fenpod/fenpod/tree/main/projects/test) unless `FENPOD_PROJECT_DIR` points elsewhere) |
 
 After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for a faster Tier 2 gate. Prerequisites match **Track D** below (QEMU + correct Windows ISO).
 
 ---
 
-## Track B — Install CLIs only
+## Track B: Install CLIs only
 
 **Goal:** the `fenpod` binary on your PATH **without** necessarily cloning the full repo for development.
 
@@ -290,11 +289,11 @@ After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for 
 
 ---
 
-## Track C — Example: Sumex TARDOC reference VM
+## Track C: Sumex TARDOC reference VM (Fenpod Pro example)
 
-**Goal:** Optional **example application** — a repeatable Sumex TARDOC reference environment (guest validators, REST on host port **34228** by default). This is **not** required for generic Windows dev ([Track D](#track-d--generic-windows-dev-vm)).
+**This track needs Fenpod Pro.** It is kept in this guide as a named example of a Pro workload. The Sumex/TARDOC project packs live in the private Pro overlay (`packages/fenpod/pro/workloads/`); a Community checkout only has stub READMEs in `projects/sumex-tardoc-reference`, `projects/sumex-validators-full`, `projects/tardoc-engine`, `packages/sumex-ref-env` and `packages/tardoc-engine`, so steps 4 to 6 below do not work there. With access to the overlay: `./scripts/sync-pro-overlay.sh pull`, then a Pro build (`./scripts/release-edition.sh pro`). See [Community vs Pro](editions.md).
 
-**Fenpod Pro:** the Sumex/TARDOC project packs live in the Pro overlay (`packages/fenpod/pro/workloads/projects/`). Community checkouts only keep stub READMEs under `projects/sumex-*`. Use a Pro build (`./scripts/release-edition.sh pro`) plus the synced overlay. See [Community vs Pro](editions.md).
+**Goal:** Optional **example application** — a repeatable Sumex TARDOC reference environment (guest validators, REST on host port **34228** by default). This is **not** required for generic Windows dev ([Track D](#track-d-generic-windows-dev-vm)).
 
 **Sumex validator binaries are not shipped by Fenpod.** You download them from Sumex under your licence into gitignored `bin/sumex-staging/` (see [licenses](licenses.md)).
 
@@ -329,14 +328,14 @@ After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for 
    ```
    Confirm **`ISO_MANIFEST_ID`**: `ws2022-eval-x64` (Sumex on **amd64** hosts) or `win11-client-arm64` (**arm64**); use `win11-client-x64` + **`dev-minimal`** for Intel Mac / Linux x86_64 dev desktops.
 
-4. **Run the example project** (long-running; declarative stack in `state/target.yaml` + `catalog.merge.json`):
+4. **Run the example project** (Pro pack, present after `sync-pro-overlay.sh pull`; long-running; declarative stack in `state/target.yaml` + `catalog.merge.json`):
    ```bash
    export FENPOD_PROJECT_DIR="$PWD/projects/sumex-tardoc-reference"
    fenpod project validate
    fenpod project state plan          # optional: inspect resolved bundle + guest_script steps
    fenpod project up --apply-guest
    ```
-   This applies the public catalog (VC++/ACE via `bundle:sumex-prerequisites`) and **project-owned** `guest_script` steps (download/install validators, start REST) — not hardcoded Sumex names in the core CLI.
+   This applies packages of the public catalog (the VC++ runtimes and 32-bit ACE, listed as `dependencies:`) and **project-owned** `guest_script` steps (download/install validators, start REST) — not hardcoded Sumex names in the core CLI.
 
    For generic dev without Sumex, use **Track D** and **`projects/dev-minimal`**.
 
@@ -365,17 +364,17 @@ After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for 
 ### Next
 
 - **Track E** for parity against your own service.
-- [`sumex-ref-env` README](https://github.com/fenpod/fenpod/blob/main/packages/sumex-ref-env/README.md) for staging and licensing.
+- Staging and licensing of the Sumex installers are documented in the Pro pack itself (`packages/sumex-ref-env` in the Pro overlay; the Community file is a stub).
 
 ---
 
-## Track D — Generic Windows dev VM
+## Track D: Generic Windows dev VM
 
 **Goal:** A Windows VM with the repo (or workspace) mounted for **.NET / Rust** development — **without** Sumex downloads or the validator server.
 
 ### Steps
 
-1. Same prerequisites as **Track C** — **QEMU mandatory**, Windows ISO, and `fenpod` installed. Complete [QEMU](#qemu-mandatory-for-vm-tracks) and **[Windows installation ISO](https://fenpod.com/windows-iso)** first.
+1. Prerequisites: **QEMU** (mandatory), a Windows ISO, and `fenpod` installed. Complete [QEMU](#qemu-mandatory-for-vm-tracks) and **[Windows installation ISO](https://fenpod.com/windows-iso)** first.
 
 2. **Host checklist:**
    ```bash
@@ -386,7 +385,7 @@ After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for 
    ```bash
    fenpod project up --project projects/dev-minimal --from-scratch
    ```
-   Or: `FENPOD_PROFILE=dev-minimal fenpod automate --from-scratch`.
+   Or the one-shot pipeline without a project: `fenpod automate --from-scratch`.
 
 4. **After the guest is up**, optional guest recipes:
    ```bash
@@ -397,7 +396,7 @@ After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for 
 
 ### You are done when
 
-- VM boots and the shared folder is visible in the guest (`http://10.0.2.2:18765/harness` — artifact HTTP in [BRANDING.md — defaults](https://github.com/fenpod/fenpod/blob/main/docs/BRANDING.md#defaults-tardoc-focused-not-product-names)).
+- VM boots and the shared folder is visible in the guest (`http://10.0.2.2:18765/harness` — artifact HTTP in [BRANDING.md — defaults](https://github.com/fenpod/fenpod/blob/main/docs/BRANDING.md#defaults)).
 
 ### Next
 
@@ -406,7 +405,7 @@ After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for 
 
 ---
 
-## Track F — Catalog-driven Windows dev VM
+## Track F: Catalog-driven Windows dev VM
 
 **Goal:** Use the **signed public catalog** and a **declarative state file** to plan and apply host-side setup (Windows 11 Pro ISO + staged prerequisites) — without memorizing package URLs.
 
@@ -437,7 +436,7 @@ After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for 
    fenpod project state add win11pro
    fenpod project state add bundle:windows-app-testing   # recommended for Mac/Linux → Windows app testing
    # Or: fenpod project state add bundle:dev-minimal-cli | bundle:dev-polyglot | bundle:dotnet-ci-headless
-   # Optional example workload only: see projects/sumex-tardoc-reference/
+   # Sumex/TARDOC example workload: Fenpod Pro pack (projects/sumex-tardoc-reference/ is a stub in Community)
    fenpod project state show
    ```
    See **[catalog examples](catalog.md#examples-at-a-glance)** (bundles, JSON snippets, sample `state/target.yaml` files).
@@ -455,7 +454,7 @@ After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for 
    ```
    Reads `state/target.yaml`, runs host ISO/catalog staging, boots the VM, then applies **winget**, staged **exe/msi**, and project **`guest_script`** steps when declared in catalog merge. Use `fenpod project up --dry-run` to plan first.
 
-   For the **Sumex/TARDOC example** (not generic dev), use project [`projects/sumex-tardoc-reference`](https://github.com/fenpod/fenpod/tree/main/projects/sumex-tardoc-reference) instead of ad-hoc `fenpod project state add` lines.
+   For the **Sumex/TARDOC example** (Fenpod Pro, not generic dev), use the Pro project pack `projects/sumex-tardoc-reference` instead of ad-hoc `fenpod project state add` lines; see [Track C](#track-c-sumex-tardoc-reference-vm-fenpod-pro-example).
 
    Or step-by-step: `fenpod manual` / `fenpod project up --project projects/dev-minimal --from-scratch`.
 
@@ -475,11 +474,13 @@ fenpod update
 ### Next
 
 - **[Fenpod catalog](https://fenpod.com/catalog)** — sources, trust keys, maintainer signing.
-- **Track C** only if you need the optional Sumex TARDOC **example** stack in the guest.
+- **Track C** only if you need the optional Sumex TARDOC **example** stack in the guest (Fenpod Pro).
 
 ---
 
-## Track E — Parity against your TARDOC service
+## Track E: Parity against your TARDOC service (Fenpod Pro example)
+
+**This track needs Fenpod Pro** (`fenpod tardoc-validate` is a Pro command); it continues the Sumex/TARDOC example of Track C.
 
 **Goal:** Run the same **scenarios** against Sumex’s reference and **your** HTTP endpoint.
 
@@ -503,7 +504,7 @@ fenpod update
    fenpod tardoc-validate --integration-only
    ```
 
-4. **Normative behaviour:** [TARDOC implementation spec](https://github.com/fenpod/fenpod/blob/main/packages/tardoc-engine/docs/official/TARDOC_IMPLEMENTATION_SPEC.md).
+4. **Normative behaviour:** the TARDOC implementation spec ships with the Pro pack (`packages/tardoc-engine/docs/official/` in the Pro overlay; not in the Community repository).
 
 ### You are done when
 
@@ -513,7 +514,7 @@ fenpod update
 
 ## Project mode (workspace outside this repo)
 
-Use this **after** you understand **Track C** or **D** — not as a first step.
+Use this **after** you understand **Track D** (or **C**) — not as a first step.
 
 When your application lives **outside** the monorepo:
 
@@ -521,7 +522,7 @@ When your application lives **outside** the monorepo:
 2. Run `fenpod project validate` then `fenpod project up`, or pass `--project /path/to/workspace` (also `-C`) after the subcommand, e.g. `fenpod project up --project /path/to/workspace`.
 3. QEMU mounts **two shares**: harness checkout + workspace.
 
-**Examples in-repo:** `projects/dev-minimal`, `projects/e2e-test` (generic); `projects/sumex-tardoc-reference` (optional Sumex/TARDOC example only).
+**Examples in-repo:** `projects/dev-minimal`, `projects/e2e-test` (generic). `projects/sumex-tardoc-reference` is the Sumex/TARDOC example of Fenpod Pro: a stub README in Community.
 
 ---
 
@@ -549,9 +550,7 @@ That guide mirrors the automate pipeline as discrete commands (`setup-host`, `fe
 | [Install](https://fenpod.com/install) | curl / release binary / Homebrew details |
 | [BRANDING.md](https://github.com/fenpod/fenpod/blob/main/docs/BRANDING.md) | Naming, `FENPOD_*`, binary and package names (in-repo) |
 | [windows-vm README](https://github.com/fenpod/fenpod/blob/main/packages/windows-vm/README.md) | VM troubleshooting, NAT, ARM64 |
-| [sumex-ref-env README](https://github.com/fenpod/fenpod/blob/main/packages/sumex-ref-env/README.md) | Sumex downloads and guest provision |
-| [tardoc_validator tests](https://github.com/fenpod/fenpod/blob/main/packages/tardoc-engine/tests/tardoc_validator/README.md) | Markers, parity, env URLs |
-| [TARDOC implementation spec](https://github.com/fenpod/fenpod/blob/main/packages/tardoc-engine/docs/official/TARDOC_IMPLEMENTATION_SPEC.md) | Compliance and architecture |
+| [projects/README](https://github.com/fenpod/fenpod/blob/main/projects/README.md) | Projects in the repository, and which ones are Fenpod Pro packs (stubs in Community) |
 | [docs/architecture/](https://github.com/fenpod/fenpod/tree/main/docs/architecture) | Risks and ADRs (in-repo) |
 
 ---

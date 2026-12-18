@@ -21,7 +21,7 @@ Pro details, pricing and downloads: **[Fenpod website](https://fenpod.com)**.
 
 Everything needed for a disposable Windows guest on macOS or Linux, unattended from ISO to ready guest:
 
-- QEMU VM lifecycle (`create-vm`, `start-vm`, `stop-vm`, `delete-vm`, `quickstart`, `project up`)
+- QEMU VM lifecycle (`create-vm`, `start-vm`, `stop-vm`, `destroy-vm`, `quickstart`, `project up`)
 - Windows ISO resolve and direct download from Microsoft, or a local ISO; unattended install, agent bootstrap
 - Signed [catalog](./catalog.md) (signatures are verified), declarative `state/target.yaml`, plan/apply
 - Generic exe / msi / winget / `guest_script` installs with `::progress` reporting
