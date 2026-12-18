@@ -1,5 +1,7 @@
 # Fenpod agent tray status card
 
+> **Fenpod Pro feature — design note.** The popup card described here is part of the Pro guest agent (private Pro overlay; `popup_layout.go` and `popup_windows.go` are not in this repository). The Community agent shows a status icon with a tooltip and a menu (opt-in with `FENPOD_AGENT_TRAY=1`).
+
 **Selected design:** Progress first with 14 px overall and 10 px task bars. See [the implementation record](implementation.md). The proposal and SVG sketches below are the earlier exploration; they are not the selected layout.
 
 Design proposal, 2026-10-27. Scope: paint, layout, font and icon palette only. No changes to polling, Summarize, Tracker, Panel lifecycle or status protocol. Mockups are illustrative content, not captures of a running guest.

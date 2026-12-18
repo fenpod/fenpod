@@ -6,6 +6,8 @@ editLink: https://github.com/fenpod/fenpod/edit/main/docs/architecture/remote-ma
 
 # Remote managed Windows host (Pro)
 
+> **Fenpod Pro feature — design note.** `fenpod remote` is not available in the Community edition; this page is kept here as the public specification of how the feature works.
+
 **Status:** draft specification — **Phase 1 controller + enroll pack landed**; secure channel and day-2 `--target remote:` are next.  
 **Edition:** **Fenpod Pro only**  
 **Related:** [editions (product)](../editions.md), [editions (architecture)](editions.md), [agent design](fenpod-guest-automation-agent-design.md), [generic projects](generic-projects.md)
