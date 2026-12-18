@@ -49,6 +49,51 @@ func TestRunPreApplyHealthGateFailClosed(t *testing.T) {
 	}
 }
 
+// A repacked install ISO embeds the provisioning payload, so no standalone
+// provisioning ISO exists on the host. With SetupComplete verified in the guest the
+// gate must pass: this is the state right after `project up --from-scratch`.
+func TestRunPreApplyHealthGatePassesWithoutStandaloneISOWhenGuestVerified(t *testing.T) {
+	ping := true
+	ok, errs := RunPreApplyHealthGate(HealthChecks{
+		VerifySetupComplete: func(bool) (bool, string) { return true, "ok" },
+		Snapshot: func() hardening.DeploymentSnapshot {
+			return hardening.DeploymentSnapshot{ProvisioningISOReady: false, GuestPingOK: &ping}
+		},
+	}, func(time.Duration) {}, time.Now)
+	if !ok || len(errs) != 0 {
+		t.Fatalf("gate must pass when the guest is verified: ok=%v errs=%v", ok, errs)
+	}
+}
+
+func TestRunPreApplyHealthGateMissingISOIsAHintWhenGuestNotVerified(t *testing.T) {
+	t.Setenv("FENPOD_SETUPCOMPLETE_WAIT_SEC", "0")
+	ok, errs := RunPreApplyHealthGate(HealthChecks{
+		VerifySetupComplete: func(bool) (bool, string) { return false, "SetupComplete marker missing" },
+		Snapshot: func() hardening.DeploymentSnapshot {
+			return hardening.DeploymentSnapshot{ProvisioningISOReady: false}
+		},
+	}, func(time.Duration) {}, time.Now)
+	if ok || len(errs) != 2 {
+		t.Fatalf("ok=%v errs=%v", ok, errs)
+	}
+	if !strings.Contains(errs[0], "SetupComplete marker missing") || !strings.Contains(errs[1], "build-provisioning-iso") {
+		t.Fatalf("%v", errs)
+	}
+}
+
+func TestRunPreApplyHealthGateGuestPingStillChecked(t *testing.T) {
+	ping := false
+	ok, errs := RunPreApplyHealthGate(HealthChecks{
+		VerifySetupComplete: func(bool) (bool, string) { return true, "ok" },
+		Snapshot: func() hardening.DeploymentSnapshot {
+			return hardening.DeploymentSnapshot{ProvisioningISOReady: false, GuestPingOK: &ping}
+		},
+	}, func(time.Duration) {}, time.Now)
+	if ok || len(errs) != 1 || !strings.Contains(errs[0], "ping") {
+		t.Fatalf("ok=%v errs=%v", ok, errs)
+	}
+}
+
 func TestRunPreApplyHealthGateStaleISO(t *testing.T) {
 	stale := false
 	ping := true

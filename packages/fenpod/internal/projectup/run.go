@@ -17,6 +17,7 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/project"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/scratch"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/state"
 )
 
 type Result struct {
@@ -122,6 +123,20 @@ func Run(opts Options) Result {
 	}
 	if opts.WindowsISO != "" {
 		createSpec.InstallISORepacked = false // PrepareForCreate will repack when needed
+	}
+	if !opts.SkipCreate {
+		size, why, sizeErr := qemu.ResolveSizing(qemu.HostSizingInputs(resourceProfile(proj)))
+		if sizeErr != nil {
+			res.OK = false
+			res.Status = "vm_size_error"
+			res.Message = sizeErr.Error()
+			res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+			return res
+		}
+		createSpec.CPUs, createSpec.MemoryMB = size.CPUs, size.MemoryMB
+		if !opts.DryRun {
+			fmt.Fprintf(os.Stderr, "VM size: %d processors, %d MB memory (%s)\n", size.CPUs, size.MemoryMB, why)
+		}
 	}
 	auto := automate.Run(automate.Options{
 		DryRun:         opts.DryRun,
@@ -256,4 +271,19 @@ func Run(opts Options) Result {
 
 func FormatText(res Result) string {
 	return fmt.Sprintf("project up %s ok=%v automate=%s", res.Status, res.OK, res.Automate.Status)
+}
+
+// resourceProfile reads runtime.resource_profile from the project's state file
+// ("" when there is no project, no state file or no profile).
+func resourceProfile(proj *project.Project) string {
+	if proj == nil {
+		return ""
+	}
+	_, doc, err := state.LoadProjectState(*proj, false, "")
+	if err != nil || doc == nil {
+		return ""
+	}
+	rt, _ := doc["runtime"].(map[string]any)
+	profile, _ := rt["resource_profile"].(string)
+	return profile
 }

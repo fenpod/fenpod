@@ -87,3 +87,12 @@ func TestAuditExistingVMMissingISO(t *testing.T) {
 		t.Fatalf("%v", warnings)
 	}
 }
+
+func TestAuditExistingVMNoISOWarningWhenProvisioningIsEmbedded(t *testing.T) {
+	warnings := AuditExistingVMDeployment(DeploymentSnapshot{ProvisioningISOReady: false, ProvisioningEmbedded: true})
+	for _, w := range warnings {
+		if strings.Contains(w, "Provisioning ISO") {
+			t.Fatalf("no provisioning ISO warning expected for an embedded install: %v", warnings)
+		}
+	}
+}

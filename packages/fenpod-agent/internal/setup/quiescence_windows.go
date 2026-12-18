@@ -3,8 +3,10 @@
 package setup
 
 import (
+	"sort"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -41,8 +43,11 @@ var quiescenceServicingKeys = map[string]string{
 }
 
 func probeQuiescence() quiescenceSample {
-	s := quiescenceSample{setupComplete: windowsSetupComplete(), cpuBusy: cpuBusyPercent()}
-	s.busy = append(s.busy, busyProcesses()...)
+	s := quiescenceSample{setupComplete: windowsSetupComplete(), cpuBusy: cpuBusyPercent(), activityBased: true}
+	busy, resident, desktop := busyProcesses()
+	s.busy = append(s.busy, busy...)
+	s.resident = resident
+	s.desktop = desktop
 	for path, label := range quiescenceServicingKeys {
 		if k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE); err == nil {
 			k.Close()
@@ -88,29 +93,78 @@ func windowsSetupComplete() bool {
 	return err == nil && strings.EqualFold(strings.TrimSpace(state), "IMAGE_STATE_COMPLETE")
 }
 
-func busyProcesses() []string {
+// hostActivity remembers the CPU and I/O counters of lingering hosts between samples.
+// probeQuiescence runs on one goroutine (the sampler), so no lock is needed.
+var hostActivity activityTracker
+
+// busyProcesses returns the processes that mean setup, servicing, updates or scans
+// are working, the lingering hosts that are loaded but idle, and whether the Windows
+// shell runs (a user is signed in at the desktop).
+func busyProcesses() (busy, resident []string, desktop bool) {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
-		return []string{"process list unavailable"}
+		return []string{"process list unavailable"}, nil, false
 	}
 	defer windows.CloseHandle(snap)
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
-	seen := map[string]bool{}
-	var out []string
+	seenBusy := map[string]bool{}
+	seenResident := map[string]bool{}
+	alive := map[uint32]bool{}
 	for err = windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
 		name := strings.ToLower(windows.UTF16ToString(entry.ExeFile[:]))
-		label, ok := quiescenceBusyProcesses[name]
-		if !ok || seen[name] {
+		if name == "explorer.exe" {
+			desktop = true
+		}
+		if _, ok := quiescenceBusyProcesses[name]; !ok {
 			continue
 		}
 		if ambiguousSetupNames[name] && !isWindowsSetupImage(processImagePath(entry.ProcessID)) {
 			continue
 		}
-		seen[name] = true
-		out = append(out, label+" ("+name+")")
+		if lingeringHostProcesses[name] {
+			alive[entry.ProcessID] = true
+			usage, measured := processUsage(entry.ProcessID)
+			if !hostActivity.active(entry.ProcessID, usage, measured) {
+				seenResident[name] = true
+				continue
+			}
+		}
+		seenBusy[name] = true
 	}
-	return out
+	hostActivity.forget(alive)
+	for name := range seenBusy {
+		busy = append(busy, quiescenceBusyProcesses[name]+" ("+name+")")
+	}
+	for name := range seenResident {
+		if !seenBusy[name] {
+			resident = append(resident, quiescenceBusyProcesses[name]+" ("+name+")")
+		}
+	}
+	sort.Strings(busy)
+	sort.Strings(resident)
+	return busy, resident, desktop
+}
+
+// processUsage reads the cumulative CPU time and I/O volume of a process. It works on
+// protected processes too (limited query access is enough for both calls).
+func processUsage(pid uint32) (procUsage, bool) {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return procUsage{}, false
+	}
+	defer windows.CloseHandle(h)
+	var creation, exit, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(h, &creation, &exit, &kernel, &user); err != nil {
+		return procUsage{}, false
+	}
+	usage := procUsage{cpu: time.Duration(filetimeTicks(kernel)+filetimeTicks(user)) * 100}
+	var io windows.IO_COUNTERS
+	if r, _, _ := procGetProcessIoCounters.Call(uintptr(h), uintptr(unsafe.Pointer(&io))); r == 0 {
+		return procUsage{}, false
+	}
+	usage.io = io.ReadTransferCount + io.WriteTransferCount + io.OtherTransferCount
+	return usage, true
 }
 
 // Many unrelated installers are also called setup.exe (Microsoft Edge's updater among
@@ -132,10 +186,11 @@ func processImagePath(pid uint32) string {
 }
 
 var (
-	procGetSystemTimes = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetSystemTimes")
-	cpuMu              sync.Mutex
-	cpuLastIdle        uint64
-	cpuLastTotal       uint64
+	procGetSystemTimes       = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetSystemTimes")
+	procGetProcessIoCounters = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetProcessIoCounters")
+	cpuMu                    sync.Mutex
+	cpuLastIdle              uint64
+	cpuLastTotal             uint64
 )
 
 func filetimeTicks(ft windows.Filetime) uint64 {

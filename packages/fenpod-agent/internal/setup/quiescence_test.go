@@ -75,3 +75,108 @@ func TestIsWindowsSetupImage(t *testing.T) {
 		}
 	}
 }
+
+func TestActivityTrackerTellsIdleHostsFromWorkingOnes(t *testing.T) {
+	var tr activityTracker
+	const pid = 4242
+	if !tr.active(pid, procUsage{cpu: time.Second, io: 1 << 20}, true) {
+		t.Fatal("a process seen for the first time counts as working")
+	}
+	if tr.active(pid, procUsage{cpu: time.Second, io: 1 << 20}, true) {
+		t.Fatal("no CPU and no I/O since the last sample is idle")
+	}
+	if tr.active(pid, procUsage{cpu: time.Second + 10*time.Millisecond, io: 1<<20 + 4096}, true) {
+		t.Fatal("a few milliseconds and a few kilobytes are housekeeping, not work")
+	}
+	if !tr.active(pid, procUsage{cpu: 2 * time.Second, io: 1<<20 + 4096}, true) {
+		t.Fatal("a second of CPU is work")
+	}
+	if !tr.active(pid, procUsage{cpu: 2 * time.Second, io: 8 << 20}, true) {
+		t.Fatal("megabytes of I/O are work")
+	}
+	if !tr.active(pid, procUsage{}, false) {
+		t.Fatal("a process that cannot be measured counts as working")
+	}
+	if !tr.active(pid, procUsage{cpu: 2 * time.Second, io: 8 << 20}, true) {
+		t.Fatal("after a failed measurement the next sample starts over as working")
+	}
+}
+
+func TestActivityTrackerTreatsReusedProcessIDAsNew(t *testing.T) {
+	var tr activityTracker
+	tr.active(7, procUsage{cpu: 5 * time.Second, io: 9 << 20}, true)
+	if !tr.active(7, procUsage{cpu: time.Millisecond, io: 100}, true) {
+		t.Fatal("counters that went backwards mean a new process")
+	}
+	tr.active(8, procUsage{cpu: time.Second}, true)
+	tr.forget(map[uint32]bool{7: true})
+	if !tr.active(8, procUsage{cpu: time.Second}, true) {
+		t.Fatal("a forgotten process id starts over as working")
+	}
+}
+
+func TestWorkQuietIgnoresCPULoadAndRebootFlags(t *testing.T) {
+	var tr quiescenceTracker
+	t0 := time.Unix(1000, 0)
+	loaded := quiescenceSample{setupComplete: true, cpuBusy: 60, activityBased: true,
+		busy: []string{"servicing reboot pending", "windows update reboot required"}}
+	tr.observe(loaded, t0)
+	q := tr.observe(loaded, t0.Add(45*time.Second))
+	if q.Quiet || q.QuietForSeconds != 0 {
+		t.Fatalf("CPU load keeps the guest not quiet: %+v", q)
+	}
+	if q.WorkQuietForSeconds != 45 || !q.ActivityBased {
+		t.Fatalf("want work-quiet for 45s, got %+v", q)
+	}
+	if q.ServicingIdleSeconds != -1 || q.TrackedForSeconds != 45 {
+		t.Fatalf("no servicing seen in 45s of tracking, got %+v", q)
+	}
+}
+
+func TestWorkQuietResetsOnWorkAndRemembersServicing(t *testing.T) {
+	var tr quiescenceTracker
+	t0 := time.Unix(1000, 0)
+	idle := quiescenceSample{setupComplete: true, cpuBusy: 2, activityBased: true,
+		resident: []string{"windows servicing (TrustedInstaller) (trustedinstaller.exe)"}}
+	tr.observe(idle, t0)
+	if q := tr.observe(idle, t0.Add(60*time.Second)); q.WorkQuietForSeconds != 60 || !q.Quiet || len(q.Resident) != 1 {
+		t.Fatalf("an idle resident host must not count as work: %+v", q)
+	}
+	working := quiescenceSample{setupComplete: true, cpuBusy: 2, activityBased: true,
+		busy: []string{"windows servicing (TiWorker) (tiworker.exe)"}}
+	if q := tr.observe(working, t0.Add(65*time.Second)); q.WorkQuietForSeconds != 0 || q.ServicingIdleSeconds != 0 {
+		t.Fatalf("servicing at work resets both counters: %+v", q)
+	}
+	q := tr.observe(idle, t0.Add(100*time.Second))
+	if q.WorkQuietForSeconds != 0 || q.ServicingIdleSeconds != 35 {
+		t.Fatalf("first quiet sample after work: %+v", q)
+	}
+	q = tr.observe(idle, t0.Add(130*time.Second))
+	if q.WorkQuietForSeconds != 30 || q.ServicingIdleSeconds != 65 {
+		t.Fatalf("want work-quiet 30s, servicing idle 65s: %+v", q)
+	}
+	installer := quiescenceSample{setupComplete: true, cpuBusy: 2, activityBased: true,
+		busy: []string{"windows installer (msiexec.exe)"}}
+	q = tr.observe(installer, t0.Add(135*time.Second))
+	if q.WorkQuietForSeconds != 0 || q.ServicingIdleSeconds != 70 {
+		t.Fatalf("an installer is work but not servicing: %+v", q)
+	}
+}
+
+func TestSetupNotCompleteIsWork(t *testing.T) {
+	var tr quiescenceTracker
+	t0 := time.Unix(1000, 0)
+	s := quiescenceSample{setupComplete: false, cpuBusy: 1, activityBased: true}
+	tr.observe(s, t0)
+	if q := tr.observe(s, t0.Add(30*time.Second)); q.WorkQuietForSeconds != 0 {
+		t.Fatalf("Windows setup in progress is work: %+v", q)
+	}
+}
+
+func TestInteractiveDesktopIsReported(t *testing.T) {
+	var tr quiescenceTracker
+	q := tr.observe(quiescenceSample{setupComplete: true, cpuBusy: 1, desktop: true}, time.Unix(1000, 0))
+	if !q.InteractiveDesktop {
+		t.Fatalf("desktop flag lost: %+v", q)
+	}
+}

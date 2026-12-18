@@ -65,9 +65,15 @@ func (c Client) WaitReadyAfterRebootStable(opts WaitReadyAfterRebootOptions) (bo
 	lastProgress := time.Time{}
 	clearedStuckMarker := false
 	extendedForUptime := false
+	// fastPoll is the pace while the agent is still down, and between checks once
+	// the guest reports activity signals. The older fixed-uptime rules keep poll.
+	fastPoll := minDur(poll, env.GuestRebootFastPoll())
+	signalMode := false
 	for time.Now().Before(deadline) {
+		pause := poll
 		ok, detail := c.ReadyDetail(minDur(poll, 15*time.Second))
 		if !ok {
+			pause = fastPoll
 			consecutive = 0
 			if detail != "" {
 				last = detail
@@ -105,7 +111,27 @@ func (c Client) WaitReadyAfterRebootStable(opts WaitReadyAfterRebootOptions) (bo
 					uptime = info.OSUptimeSeconds
 					uptimeKind = "os"
 				}
-				if uptime < minUptimeSec {
+				if q := QuiescenceFromInfo(info); q.ActivityBased && uptimeKind == "os" && env.GuestActivitySignals() {
+					// The guest reports what it is doing: decide on that, not on a
+					// fixed uptime. The fixed gate stays as the fallback for a guest
+					// whose desktop never appears.
+					signalMode = true
+					ready, why := readyAfterRebootBySignals(q, time.Duration(uptime)*time.Second, RebootReadySignals{
+						MinUptime:       env.GuestRebootSignalMinUptime(),
+						WorkQuiet:       env.GuestRebootSignalWorkQuiet(),
+						DesktopFallback: opts.MinUptime,
+					})
+					if ready {
+						consecutive++
+						if consecutive >= stable {
+							return true, ""
+						}
+						last = fmt.Sprintf("guest ready (%d of %d checks)", consecutive, stable)
+					} else {
+						consecutive = 0
+						last = why
+					}
+				} else if uptime < minUptimeSec {
 					consecutive = 0
 					last = fmt.Sprintf(
 						"agent ready but %s uptime %ds < %ds (Windows may still be finalizing optional features)",
@@ -142,7 +168,10 @@ func (c Client) WaitReadyAfterRebootStable(opts WaitReadyAfterRebootOptions) (bo
 			opts.OnTick(time.Since(started).Round(time.Second), last)
 			lastProgress = time.Now()
 		}
-		sleep(poll)
+		if signalMode {
+			pause = fastPoll
+		}
+		sleep(pause)
 	}
 	return false, last
 }
@@ -286,6 +315,13 @@ type Quiescence struct {
 	CPUBusyPercent       int
 	Busy                 []string
 	Detail               []string
+	// The fields below come from agents that tell work from load (ActivityBased).
+	ActivityBased        bool
+	Resident             []string
+	WorkQuietForSeconds  int
+	ServicingIdleSeconds int // -1: servicing has not worked since tracking began
+	TrackedForSeconds    int
+	InteractiveDesktop   bool
 }
 
 // QuiescenceFromInfo extracts quiescence from a /v1/info payload (Raw or live Info).
@@ -300,6 +336,23 @@ func QuiescenceFromInfo(info *Info) Quiescence {
 	q := Quiescence{
 		WindowsSetupComplete: raw["windowsSetupComplete"] == true,
 		Quiet:                raw["quiet"] == true,
+		ActivityBased:        raw["activityBased"] == true,
+		InteractiveDesktop:   raw["interactiveDesktop"] == true,
+		ServicingIdleSeconds: -1,
+	}
+	if p := intPtr(raw["workQuietForSeconds"]); p != nil {
+		q.WorkQuietForSeconds = *p
+	}
+	if p := intPtr(raw["servicingIdleSeconds"]); p != nil {
+		q.ServicingIdleSeconds = *p
+	}
+	if p := intPtr(raw["trackedForSeconds"]); p != nil {
+		q.TrackedForSeconds = *p
+	}
+	if list, ok := raw["resident"].([]any); ok {
+		for _, b := range list {
+			q.Resident = append(q.Resident, fmt.Sprint(b))
+		}
 	}
 	if p := intPtr(raw["quietForSeconds"]); p != nil {
 		q.QuietForSeconds = *p
@@ -427,6 +480,22 @@ func (c Client) WaitQuietForReboot(opts WaitQuietForRebootOptions) (ok bool, det
 		}
 		info := c.Info(minDur(poll, 15*time.Second))
 		q := QuiescenceFromInfo(info)
+		if q.ActivityBased && env.GuestActivitySignals() {
+			ok, recent, why := quietForRebootBySignals(q, minQuiet, opts.AfterServicingQuiet)
+			if ok {
+				return true, why
+			}
+			servicingSeen = recent
+			lastDetail = why
+			if len(q.Detail) > 0 && len(WorkBusyReasons(q.Busy)) > 0 {
+				lastDetail = lastDetail + " | " + strings.Join(q.Detail, " | ")
+			}
+			if opts.OnTick != nil {
+				opts.OnTick(time.Since(started).Round(time.Second), []string{why}, q.Detail)
+			}
+			sleep(poll)
+			continue
+		}
 		active := ActiveBusyReasons(q.Busy)
 		if opts.OnTick != nil {
 			opts.OnTick(time.Since(started).Round(time.Second), active, q.Detail)

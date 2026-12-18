@@ -245,6 +245,9 @@ func cmdRunService(args []string) {
 		srv.StartDeployProgressPoller()
 		go keepTrayRunning(listenPort(cfg.Listen))
 		go keepGuestAwake(cfg.AllowSleep)
+		// Start sampling now, so "idle for N seconds" covers the time since boot and
+		// not only the time since the host first asked.
+		setup.InspectQuiescence()
 		log.Printf("listening on %s", cfg.Listen)
 		return http.ListenAndServe(cfg.Listen, srv.Handler())
 	}

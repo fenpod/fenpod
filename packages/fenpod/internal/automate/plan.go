@@ -477,8 +477,19 @@ func auditExisting(opts *Options, vmDir string, state qemu.VMState) []string {
 		VMState:                string(state),
 		ProvisioningISOReady:   isoReady,
 		ProvisioningISOCurrent: isoCurrent,
+		ProvisioningEmbedded:   provisioningEmbedded(vmDir),
 		GuestPingOK:            &ping,
 	})
+}
+
+// provisioningEmbedded reports whether the VM's launch spec says the provisioning
+// payload travelled inside the repacked install ISO.
+func provisioningEmbedded(vmDir string) bool {
+	if vmDir == "" {
+		return false
+	}
+	spec, err := qemu.LoadCreateVmSpec(vmDir)
+	return err == nil && spec.ProvisioningEmbeddedInInstallISO
 }
 
 func runWaitGuest(opts *Options, res *Result) (StepStatus, string, error) {

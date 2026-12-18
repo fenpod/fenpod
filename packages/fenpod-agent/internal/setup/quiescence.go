@@ -17,12 +17,32 @@ type Quiescence struct {
 	Busy                 []string `json:"busy,omitempty"`
 	// Detail is optional human-readable context for Busy (CBS/DISM log tails, etc.).
 	Detail []string `json:"detail,omitempty"`
+	// ActivityBased is true when servicing and installer hosts count as busy only
+	// while they use CPU or disk (older agents counted their presence).
+	ActivityBased bool `json:"activityBased"`
+	// Resident lists such hosts that are loaded but idle.
+	Resident []string `json:"resident,omitempty"`
+	// WorkQuietForSeconds is how long no setup, servicing or installer work has been
+	// seen. Overall CPU load and "reboot needed" flags do not reset it, so it answers
+	// "is it safe to restart Windows now".
+	WorkQuietForSeconds int `json:"workQuietForSeconds"`
+	// ServicingIdleSeconds is how long ago Windows servicing (DISM, TiWorker,
+	// TrustedInstaller) last worked; -1 when it has not worked since tracking began.
+	ServicingIdleSeconds int `json:"servicingIdleSeconds"`
+	// TrackedForSeconds is how long the agent has been sampling, which bounds how far
+	// back the two counters above can see.
+	TrackedForSeconds int `json:"trackedForSeconds"`
+	// InteractiveDesktop is true once a user is signed in and the Windows shell runs.
+	InteractiveDesktop bool `json:"interactiveDesktop"`
 }
 
 // quiescenceSample is one point-in-time OS probe (see quiescence_windows.go).
 type quiescenceSample struct {
 	setupComplete bool
 	busy          []string
+	resident      []string // lingering hosts that are loaded but idle
+	activityBased bool
+	desktop       bool // a user is signed in and the shell runs
 	detail        []string
 	cpuBusy       int // percent since previous sample; -1 when not yet measurable
 }
@@ -35,9 +55,12 @@ const (
 
 // quiescenceTracker turns samples into "quiet for N seconds" (any busy sample resets).
 type quiescenceTracker struct {
-	mu         sync.Mutex
-	last       Quiescence
-	quietSince time.Time
+	mu             sync.Mutex
+	last           Quiescence
+	quietSince     time.Time
+	workQuietSince time.Time
+	servicingLast  time.Time // last sample with servicing at work; zero = never
+	trackingSince  time.Time
 }
 
 func (t *quiescenceTracker) observe(s quiescenceSample, now time.Time) Quiescence {
@@ -66,6 +89,28 @@ func (t *quiescenceTracker) observe(s quiescenceSample, now time.Time) Quiescenc
 		CPUBusyPercent:       s.cpuBusy,
 		Busy:                 busy,
 		Detail:               detail,
+		ActivityBased:        s.activityBased,
+		Resident:             append([]string(nil), s.resident...),
+		InteractiveDesktop:   s.desktop,
+		ServicingIdleSeconds: -1,
+	}
+	if t.trackingSince.IsZero() {
+		t.trackingSince = now
+	}
+	q.TrackedForSeconds = int(now.Sub(t.trackingSince).Seconds())
+	if servicingAtWork(busy) {
+		t.servicingLast = now
+	}
+	if !t.servicingLast.IsZero() {
+		q.ServicingIdleSeconds = int(now.Sub(t.servicingLast).Seconds())
+	}
+	if len(workLabels(busy)) == 0 {
+		if t.workQuietSince.IsZero() {
+			t.workQuietSince = now
+		}
+		q.WorkQuietForSeconds = int(now.Sub(t.workQuietSince).Seconds())
+	} else {
+		t.workQuietSince = time.Time{}
 	}
 	if q.Quiet {
 		if t.quietSince.IsZero() {
@@ -86,6 +131,7 @@ func (t *quiescenceTracker) snapshot() Quiescence {
 	q := t.last
 	q.Busy = append([]string(nil), t.last.Busy...)
 	q.Detail = append([]string(nil), t.last.Detail...)
+	q.Resident = append([]string(nil), t.last.Resident...)
 	return q
 }
 

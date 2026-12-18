@@ -599,6 +599,31 @@ func GuestRebootReadyStablePolls() int {
 	return envInt("GUEST_REBOOT_READY_STABLE_POLLS", 3, 1)
 }
 
+// GuestActivitySignals lets the host decide "safe to restart" and "ready after a
+// restart" from what the guest agent reports it is doing (default on). Set
+// FENPOD_GUEST_ACTIVITY_SIGNALS=0 to go back to fixed waits.
+func GuestActivitySignals() bool {
+	return DefaultOn("GUEST_ACTIVITY_SIGNALS")
+}
+
+// GuestRebootSignalMinUptime is the least OS uptime before a restarted guest can be
+// called ready when it reports activity signals (default 30s).
+func GuestRebootSignalMinUptime() time.Duration {
+	return time.Duration(envInt("GUEST_REBOOT_SIGNAL_MIN_UPTIME_SEC", 30, 0)) * time.Second
+}
+
+// GuestRebootSignalWorkQuiet is how long a restarted guest must report no setup,
+// servicing or installer work before it is called ready (default 10s).
+func GuestRebootSignalWorkQuiet() time.Duration {
+	return time.Duration(envInt("GUEST_REBOOT_SIGNAL_WORK_QUIET_SEC", 10, 0)) * time.Second
+}
+
+// GuestRebootFastPoll is the poll pace while a restarted guest is still down, and
+// between readiness checks when it reports activity signals (default 3s).
+func GuestRebootFastPoll() time.Duration {
+	return time.Duration(envInt("GUEST_REBOOT_FAST_POLL_SEC", 3, 1)) * time.Second
+}
+
 func GuestRebootMinUptime() time.Duration {
 	return time.Duration(envInt("GUEST_REBOOT_MIN_UPTIME_SEC", 120, 0)) * time.Second
 }

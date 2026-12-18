@@ -213,20 +213,9 @@ func qemuUsesDaemonize() bool {
 
 func coreQEMUArgv(spec CreateVmSpec, diskPath, pidFile string, profile LaunchProfile, diskBootindex *int, installBoot bool, vmDir string, resetUEFIVars bool) ([]string, error) {
 	netdev := UserNetdevWithForwards(spec.natRules(), "net0")
-	var diskArgs []string
-	if diskBootindex != nil {
-		diskArgs = []string{
-			"-drive", fmt.Sprintf("if=none,file=%s,format=qcow2,id=system", diskPath),
-			"-device", fmt.Sprintf("virtio-blk-pci,drive=system,bootindex=%d", *diskBootindex),
-		}
-	} else {
-		// Keep id=system so query-blockstats / stall detection work after disk-only boot
-		// (Linux amd64 BuildQEMUBootArgv has no bootindex but still needs a stable drive id).
-		diskArgs = []string{
-			"-drive", fmt.Sprintf("if=none,file=%s,format=qcow2,id=system", diskPath),
-			"-device", "virtio-blk-pci,drive=system",
-		}
-	}
+	// The drive id stays "system" so query-blockstats / stall detection work on every
+	// boot (install boot with a bootindex, later boots without one on amd64).
+	diskArgs := systemDiskArgs(diskPath, diskBootindex, diskTuningFromEnv(DiskTuning{}, nil))
 	argv := []string{
 		profile.QEMUBinary,
 	}

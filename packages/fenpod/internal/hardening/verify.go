@@ -133,6 +133,10 @@ type DeploymentSnapshot struct {
 	VMState                string
 	ProvisioningISOReady   bool
 	ProvisioningISOCurrent *bool // nil = unknown
+	// ProvisioningEmbedded is true when the VM was installed from a repacked install
+	// ISO that carries the provisioning payload: no standalone provisioning ISO is
+	// expected on the host.
+	ProvisioningEmbedded   bool
 	GuestPingOK            *bool
 	GuestProvisionOK       *bool
 	GuestCatalogPlanStale  *bool
@@ -142,8 +146,10 @@ type DeploymentSnapshot struct {
 func AuditExistingVMDeployment(snap DeploymentSnapshot) []string {
 	var warnings []string
 	if !snap.ProvisioningISOReady {
-		warnings = append(warnings,
-			"Provisioning ISO missing on host — guest may lack SYSTEM SetupComplete payload. Run fenpod build-provisioning-iso or fenpod project up --from-scratch.")
+		if !snap.ProvisioningEmbedded {
+			warnings = append(warnings,
+				"Provisioning ISO missing on host — guest may lack SYSTEM SetupComplete payload. Run fenpod build-provisioning-iso or fenpod project up --from-scratch.")
+		}
 	} else if snap.ProvisioningISOCurrent != nil && !*snap.ProvisioningISOCurrent {
 		warnings = append(warnings,
 			"Provisioning ISO is stale vs scripts/catalog cache — recreate VM or rebuild ISO before expecting SetupComplete changes.")
