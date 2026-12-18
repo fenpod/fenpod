@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in — Fenpod Agent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/ui/static/app.css">
+</head>
+<body>
+  <div class="shell flex min-h-screen items-center justify-center py-12">
+    <div class="card w-full max-w-md">
+      <div class="brand mb-6"><span class="brand-dot"></span> Fenpod Agent</div>
+      <p class="text-sm text-slate-400">Enter the guest API token to open the debug UI in your browser.</p>
+      {{if .LoginError}}
+      <p class="alert-err mt-4">{{.LoginError}}</p>
+      {{end}}
+      <form method="post" action="/ui/login" class="mt-6 space-y-4">
+        <div>
+          <label for="token" class="mb-1 block text-sm font-medium text-slate-300">API token</label>
+          <input id="token" name="token" type="password" autocomplete="off" autofocus required
+            class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-600 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30">
+        </div>
+        <input type="hidden" name="next" value="{{.NextPath}}">
+        <button type="submit" class="btn w-full">Sign in</button>
+      </form>
+      <p class="mt-6 text-xs leading-relaxed text-slate-500">
+        Host token: <code>~/.fenpod/qemu/&lt;vm&gt;/.fenpod/agent-token.txt</code><br>
+        API clients may use <code>Authorization: Bearer …</code>.
+      </p>
+    </div>
+  </div>
+</body>
+</html>

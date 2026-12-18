@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fenpod.local/schema/state-v1.json",
+  "title": "Fenpod orchestrator declarative state (v1 subset)",
+  "description": "Declarative Windows VM target state (v1 subset). Unknown keys are allowed for forward compatibility.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema_version", "metadata", "runtime"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["name", "id"],
+      "properties": {
+        "name": { "type": "string" },
+        "id": { "type": "string" },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["hypervisor"],
+      "properties": {
+        "hypervisor": {
+          "type": "string",
+          "enum": ["qemu"]
+        },
+        "vm_name": { "type": "string" },
+        "resource_profile": {
+          "type": "string",
+          "enum": ["small", "medium", "large"]
+        }
+      }
+    },
+    "windows": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "install": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "image": {
+              "type": "string",
+              "description": "Catalog alias (e.g. win11pro, ws2022-eval) resolved via fenpod-catalog.json"
+            },
+            "iso_manifest_ref": { "type": "string" }
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "description": "Catalog specs installed before install (e.g. vc-redist-x86:latest, bundle:vc-ace-prerequisites)",
+      "items": { "type": "string" }
+    },
+    "install": {
+      "type": "array",
+      "description": "Workload install specs: Package:version (e.g. visual-studio-community:latest)",
+      "items": { "type": "string" }
+    },
+    "packages": {
+      "type": "array",
+      "description": "Structured install specs",
+      "items": {
+        "oneOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string" },
+              "version": { "type": "string" }
+            }
+          }
+        ]
+      }
+    },
+    "catalog": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "merge": {
+          "description": "Project-local catalog JSON file(s) merged over the public catalog",
+          "oneOf": [
+            { "type": "string" },
+            { "type": "array", "items": { "type": "string" } }
+          ]
+        }
+      }
+    },
+    "storage": { "type": "object", "additionalProperties": true },
+    "phases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id", "steps"],
+        "properties": {
+          "id": { "type": "string" },
+          "description": { "type": "string" },
+          "steps": { "type": "array" }
+        }
+      }
+    }
+  }
+}

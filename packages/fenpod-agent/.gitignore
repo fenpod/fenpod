@@ -1,0 +1,5 @@
+# Accidental guest-path artifacts from local Windows runs
+**/C:/
+**/C:\\*
+**/fenpod/logs/
+internal/agent/ui/node_modules/

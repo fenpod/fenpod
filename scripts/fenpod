@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Repo-local fenpod dispatcher: runs the Go host CLI, building it on first use.
+#
+# FENPOD_GO_BIN   path to the fenpod binary (default: <repo>/bin/fenpod)
+#
+# The Python host was removed; FENPOD_HOST_IMPL=python is rejected.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+GO_BIN="${FENPOD_GO_BIN:-$REPO_ROOT/bin/fenpod}"
+
+case "${FENPOD_HOST_IMPL:-go}" in
+  go) ;;
+  *)
+    echo "error: FENPOD_HOST_IMPL=${FENPOD_HOST_IMPL} is no longer supported (the Python host was removed)" >&2
+    exit 2
+    ;;
+esac
+
+if [[ ! -x "$GO_BIN" ]]; then
+  if ! command -v go >/dev/null 2>&1; then
+    echo "error: fenpod binary missing ($GO_BIN) and go toolchain not found" >&2
+    echo "  install Go, then run: ./scripts/build-fenpod.sh" >&2
+    exit 127
+  fi
+  "$REPO_ROOT/scripts/build-fenpod.sh" >/dev/null
+fi
+exec "$GO_BIN" "$@"

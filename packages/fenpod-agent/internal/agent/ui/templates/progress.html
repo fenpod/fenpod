@@ -1,0 +1,41 @@
+{{define "progress"}}{{template "layout-head" .}}
+<meta http-equiv="refresh" content="2">
+<p class="page-sub">Guest→host progress JSONL · POST target <code>{{.ProgressURL}}</code> · auto-refresh 2s</p>
+{{if .CurrentActivity.Progress}}
+<section class="card card-highlight mb-8">
+  <h2 class="section-title mt-0 mb-4">Host deploy snapshot</h2>
+  <div class="progress-block">
+    <div class="progress-meta">
+      <span>Overall{{if .CurrentActivity.Progress.Phase}} · {{.CurrentActivity.Progress.Phase}}{{end}}</span>
+      <span>{{.CurrentActivity.Progress.OverallPct}}%</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" style="width:{{.CurrentActivity.Progress.OverallPct}}%"></div></div>
+  </div>
+  <div class="progress-block mt-4">
+    <div class="progress-meta">
+      <span>Current task{{if .CurrentActivity.Progress.TaskLabel}} · {{.CurrentActivity.Progress.TaskLabel}}{{end}}{{if eq .CurrentActivity.Progress.TaskStatus "waiting"}} <span class="badge badge-queued">waiting</span>{{end}}</span>
+      <span>{{.CurrentActivity.Progress.TaskPct}}%</span>
+    </div>
+    <div class="progress-track{{if eq .CurrentActivity.Progress.TaskStatus "waiting"}} progress-track-wait{{end}}"><div class="progress-fill{{if eq .CurrentActivity.Progress.TaskStatus "waiting"}} progress-fill-wait{{end}}" style="width:{{.CurrentActivity.Progress.TaskPct}}%"></div></div>
+    {{if .CurrentActivity.Progress.Message}}<p class="progress-msg">{{.CurrentActivity.Progress.Message}}</p>{{end}}
+  </div>
+</section>
+{{end}}
+{{if .CurrentActivity.TimingLabel}}<p class="progress-msg">{{.CurrentActivity.TimingLabel}}</p>{{end}}
+{{if .CurrentActivity.LogTail}}<p class="progress-msg">Installer: {{.CurrentActivity.LogTail}}</p>{{end}}
+<div class="overflow-x-auto">
+<table class="data-table">
+  <thead><tr><th>Seq</th><th>Run</th><th>Step</th><th>Package</th><th>Status</th><th>Message</th></tr></thead>
+  <tbody>
+  {{range .ProgressRows}}
+  <tr>
+    <td>{{.Seq}}</td><td class="text-slate-500">{{.RunID}}</td><td>{{.Step}}/{{.Total}}</td><td><code>{{.PackageID}}</code></td>
+    <td><span class="badge {{statusBadge .Status}}">{{.Status}}</span></td><td>{{.Message}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="6" class="text-slate-500">No progress events yet.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "layout-foot" .}}{{end}}

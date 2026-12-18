@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "comment": "Example project overlay — reference from fenpod.toml [catalog].merge",
+  "packages": {
+    "my-internal-tool": {
+      "display_name": "My Internal Tool",
+      "provider": "exe",
+      "versions": {
+        "latest": {
+          "url": "https://example.corp/installer.exe",
+          "filename": "my-tool.exe",
+          "silent_args": ["/quiet"]
+        }
+      },
+      "default_version": "latest"
+    }
+  }
+}

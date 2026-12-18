@@ -1,0 +1,31 @@
+---
+title: Licenses
+description: Fenpod Community, Fenpod Pro, and third-party licenses you will encounter.
+outline: deep
+editLink: https://github.com/fenpod/fenpod/edit/main/docs/licenses.md
+---
+
+# Licenses
+
+## Fenpod software
+
+| Product | License |
+|---------|---------|
+| **Fenpod Community** | [Apache License 2.0](https://github.com/fenpod/fenpod/blob/main/LICENSE) — see also [`NOTICE`](https://github.com/fenpod/fenpod/blob/main/NOTICE) |
+| **Fenpod Pro** | Proprietary EULA (private distribution; not Apache-2.0) |
+
+How the editions differ technically: **[Editions](./editions.md)**. Pro details: [Fenpod website](https://fenpod.com).
+
+Fenpod does **not** grant rights to Microsoft Windows, QEMU, Sumex validators, or other third-party components.
+
+## Operator licenses (you accept these yourself)
+
+| Component | Why it appears | How Fenpod helps |
+|-----------|----------------|------------------|
+| **QEMU** | Required hypervisor for VMs | `fenpod host legal show qemu` / `fenpod host install qemu` records acceptance (e.g. PUEL) then installs where supported |
+| **Windows** | Guest OS ISO | You download evaluation/licensed ISOs per Microsoft terms — see [Windows ISO](./windows-iso.md) |
+| **Sumex validators** | Optional Pro / example workload only | Never redistributed by Fenpod; obtain under your Sumex licence. Pro pack docs live in the private overlay after `sync-pro-overlay.sh pull` |
+
+## Unattend template note
+
+The bundled template `packages/windows-vm/templates/win_nt6_unattended.xml` is **Apache-2.0** (Copyright 2026 Inoyu), written from Microsoft's documented unattend schema. Override it with `FENPOD_UNATTEND_TEMPLATE` to use your own.

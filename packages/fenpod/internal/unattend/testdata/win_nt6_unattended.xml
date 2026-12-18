@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fenpod unattended Windows Setup answer file template.
+
+  Copyright 2026 Inoyu
+  SPDX-License-Identifier: Apache-2.0
+  Licensed under the Apache License, Version 2.0; see LICENSE at the repository root.
+
+  Written from Microsoft's documented unattend schema (Unattended Windows Setup
+  Reference: Microsoft-Windows-International-Core-WinPE, Microsoft-Windows-Setup,
+  Microsoft-Windows-Shell-Setup, Microsoft-Windows-Deployment).
+
+  FENPOD_INSERT_* tokens and FENPOD_COND_* blocks (each wrapped in double @)
+  are filled by packages/fenpod/internal/unattend (RenderText). Fenpod also injects
+  provisioning hooks (ChildCompletion, payload staging, Remote Desktop, first-logon
+  commands) before rendering; see internal/unattend/hooks.go. The LabConfig block at
+  the end of the specialize pass is an anchor for that injection: keep its Order 5
+  entry and closing tag exactly as they are.
+-->
+<unattend xmlns="urn:schemas-microsoft-com:unattend"
+    xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+
+    <!-- Pass 1: Windows PE (disk layout, image selection, setup language). -->
+    <settings pass="windowsPE">
+        <component name="Microsoft-Windows-Setup"
+            processorArchitecture="@@FENPOD_INSERT_OS_ARCH_ATTRIB_DQ@@"
+            publicKeyToken="31bf3856ad364e35" language="neutral"
+            versionScope="nonSxS">
+            <ComplianceCheck>
+                <DisplayReport>OnError</DisplayReport>
+            </ComplianceCheck>
+            <DiskConfiguration>
+                <Disk>
+                    <DiskID>0</DiskID>
+                    <WillWipeDisk>true</WillWipeDisk>
+@@FENPOD_COND_IS_FIRMWARE_UEFI@@
+                    <!-- GPT: recovery (300 MB), EFI system, MSR (128 MB), Windows (rest). -->
+                    <CreatePartitions>
+                        <CreatePartition wcm:action="add">
+                            <Order>1</Order>
+                            <Size>300</Size>
+                            <Type>Primary</Type>
+                        </CreatePartition>
+                        <CreatePartition wcm:action="add">
+                            <Order>2</Order>
+                            <Type>EFI</Type>
+                            <Size>100</Size>
+                        </CreatePartition>
+                        <CreatePartition wcm:action="add">
+                            <Order>3</Order>
+                            <Size>128</Size>
+                            <Type>MSR</Type>
+                        </CreatePartition>
+                        <CreatePartition wcm:action="add">
+                            <Order>4</Order>
+                            <Extend>true</Extend>
+                            <Type>Primary</Type>
+                        </CreatePartition>
+                    </CreatePartitions>
+                    <ModifyPartitions>
+                        <ModifyPartition wcm:action="add">
+                            <Order>1</Order>
+                            <PartitionID>1</PartitionID>
+                            <Format>NTFS</Format>
+                            <Label>WINRE</Label>
+                            <TypeID>de94bba4-06d1-4d40-a16a-bfd50179d6ac</TypeID>
+                        </ModifyPartition>
+                        <ModifyPartition wcm:action="add">
+                            <Order>2</Order>
+                            <PartitionID>2</PartitionID>
+                            <Format>FAT32</Format>
+                            <Label>EFI</Label>
+                        </ModifyPartition>
+                        <ModifyPartition wcm:action="add">
+                            <Order>3</Order>
+                            <PartitionID>3</PartitionID>
+                        </ModifyPartition>
+                        <ModifyPartition wcm:action="add">
+                            <Order>4</Order>
+                            <PartitionID>4</PartitionID>
+                            <Format>NTFS</Format>
+                            <Label>Windows</Label>
+                            <Letter>C</Letter>
+                        </ModifyPartition>
+                    </ModifyPartitions>
+@@FENPOD_COND_END@@
+@@FENPOD_COND_IS_NOT_FIRMWARE_UEFI@@
+                    <!-- BIOS/MBR: one primary partition over the whole disk. -->
+                    <CreatePartitions>
+                        <CreatePartition>
+                            <Order>1</Order>
+                            <Extend>true</Extend>
+                            <Type>Primary</Type>
+                        </CreatePartition>
+                    </CreatePartitions>
+@@FENPOD_COND_END@@
+                </Disk>
+                <WillShowUI>OnError</WillShowUI>
+            </DiskConfiguration>
+            <ImageInstall>
+                <OSImage>
+                    <InstallFrom>
+                        <MetaData wcm:action="add">
+                            <Key>/IMAGE/INDEX</Key>
+                            <Value>@@FENPOD_INSERT_IMAGE_INDEX_ELEMENT@@</Value>
+                        </MetaData>
+                    </InstallFrom>
+                    <InstallTo>
+                        <DiskID>0</DiskID>
+@@FENPOD_COND_IS_FIRMWARE_UEFI@@
+                        <PartitionID>4</PartitionID>
+@@FENPOD_COND_END@@
+@@FENPOD_COND_IS_NOT_FIRMWARE_UEFI@@
+                        <PartitionID>1</PartitionID>
+@@FENPOD_COND_END@@
+                    </InstallTo>
+                    <InstallToAvailablePartition>false</InstallToAvailablePartition>
+                    <WillShowUI>OnError</WillShowUI>
+                </OSImage>
+            </ImageInstall>
+            <UserData>
+                <AcceptEula>true</AcceptEula>
+                <ProductKey>
+                    <Key>@@FENPOD_INSERT_PRODUCT_KEY_ELEMENT@@</Key>
+                    <WillShowUI>OnError</WillShowUI>
+                </ProductKey>
+            </UserData>
+            <!-- Windows PE side of the Windows 11 hardware-requirement bypass (LabConfig). -->
+            <RunAsynchronous>
+                <RunAsynchronousCommand>
+                    <Order>1</Order>
+                    <Path>reg.exe ADD HKLM\SYSTEM\Setup\LabConfig /v BypassCPUCheck /t REG_DWORD /d 1 /f</Path>
+                    <Description>LabConfig: BypassCPUCheck</Description>
+                </RunAsynchronousCommand>
+                <RunAsynchronousCommand>
+                    <Order>2</Order>
+                    <Path>reg.exe ADD HKLM\SYSTEM\Setup\LabConfig /v BypassRAMCheck /t REG_DWORD /d 1 /f</Path>
+                    <Description>LabConfig: BypassRAMCheck</Description>
+                </RunAsynchronousCommand>
+                <RunAsynchronousCommand>
+                    <Order>3</Order>
+                    <Path>reg.exe ADD HKLM\SYSTEM\Setup\LabConfig /v BypassSecureBootCheck /t REG_DWORD /d 1 /f</Path>
+                    <Description>LabConfig: BypassSecureBootCheck</Description>
+                </RunAsynchronousCommand>
+                <RunAsynchronousCommand>
+                    <Order>4</Order>
+                    <Path>reg.exe ADD HKLM\SYSTEM\Setup\LabConfig /v BypassStorageCheck /t REG_DWORD /d 1 /f</Path>
+                    <Description>LabConfig: BypassStorageCheck</Description>
+                </RunAsynchronousCommand>
+                <RunAsynchronousCommand>
+                    <Order>5</Order>
+                    <Path>reg.exe ADD HKLM\SYSTEM\Setup\LabConfig /v BypassTPMCheck /t REG_DWORD /d 1 /f</Path>
+                    <Description>LabConfig: BypassTPMCheck</Description>
+                </RunAsynchronousCommand>
+            </RunAsynchronous>
+        </component>
+        <component name="Microsoft-Windows-International-Core-WinPE"
+            processorArchitecture="@@FENPOD_INSERT_OS_ARCH_ATTRIB_DQ@@"
+            publicKeyToken="31bf3856ad364e35" language="neutral"
+            versionScope="nonSxS">
+            <InputLocale>en-US</InputLocale>
+            <SystemLocale>@@FENPOD_INSERT_DASH_LOCALE@@</SystemLocale>
+            <!-- Required; must name a language present on the installation media. -->
+            <UILanguage>@@FENPOD_INSERT_LANGUAGE@@</UILanguage>
+            <UserLocale>@@FENPOD_INSERT_DASH_LOCALE@@</UserLocale>
+        </component>
+    </settings>
+
+    <!-- Pass 4: specialize (machine name; LabConfig kept in the installed system). -->
+    <settings pass="specialize">
+        <component name="Microsoft-Windows-Shell-Setup"
+            processorArchitecture="@@FENPOD_INSERT_OS_ARCH_ATTRIB_DQ@@"
+            publicKeyToken="31bf3856ad364e35" language="neutral"
+            versionScope="nonSxS">
+            <ComputerName>@@FENPOD_INSERT_HOSTNAME_WITHOUT_DOMAIN_MAX_15@@</ComputerName>
+        </component>
+        <component name="Microsoft-Windows-Deployment"
+            processorArchitecture="@@FENPOD_INSERT_OS_ARCH_ATTRIB_DQ@@"
+            publicKeyToken="31bf3856ad364e35" language="neutral"
+            versionScope="nonSxS">
+            <RunAsynchronous>
+                <RunAsynchronousCommand>
+                    <Order>1</Order>
+                    <Path>reg.exe ADD HKLM\SYSTEM\Setup\LabConfig /v BypassCPUCheck /t REG_DWORD /d 1 /f</Path>
+                    <Description>LabConfig: BypassCPUCheck</Description>
+                </RunAsynchronousCommand>
+                <RunAsynchronousCommand>
+                    <Order>2</Order>
+                    <Path>reg.exe ADD HKLM\SYSTEM\Setup\LabConfig /v BypassRAMCheck /t REG_DWORD /d 1 /f</Path>
+                    <Description>LabConfig: BypassRAMCheck</Description>
+                </RunAsynchronousCommand>
+                <RunAsynchronousCommand>
+                    <Order>3</Order>
+                    <Path>reg.exe ADD HKLM\SYSTEM\Setup\LabConfig /v BypassSecureBootCheck /t REG_DWORD /d 1 /f</Path>
+                    <Description>LabConfig: BypassSecureBootCheck</Description>
+                </RunAsynchronousCommand>
+                <RunAsynchronousCommand>
+                    <Order>4</Order>
+                    <Path>reg.exe ADD HKLM\SYSTEM\Setup\LabConfig /v BypassStorageCheck /t REG_DWORD /d 1 /f</Path>
+                    <Description>LabConfig: BypassStorageCheck</Description>
+                </RunAsynchronousCommand>
+                <RunAsynchronousCommand>
+                    <Order>5</Order>
+                    <Path>reg.exe ADD HKLM\SYSTEM\Setup\LabConfig /v BypassTPMCheck /t REG_DWORD /d 1 /f</Path>
+                    <Description>Windows 11 disable TPM check</Description>
+                </RunAsynchronousCommand>
+            </RunAsynchronous>
+        </component>
+    </settings>
+
+    <!-- Pass 7: oobeSystem (accounts, auto-logon, OOBE skipped, time zone). -->
+    <settings pass="oobeSystem">
+        <component name="Microsoft-Windows-Shell-Setup"
+            processorArchitecture="@@FENPOD_INSERT_OS_ARCH_ATTRIB_DQ@@"
+            publicKeyToken="31bf3856ad364e35" language="neutral"
+            versionScope="nonSxS">
+            <AutoLogon>
+                <Enabled>true</Enabled>
+                <Username>@@FENPOD_INSERT_USER_LOGIN_ELEMENT@@</Username>
+                <Password>
+                    <Value>@@FENPOD_INSERT_USER_PASSWORD_ELEMENT@@</Value>
+                    <PlainText>true</PlainText>
+                </Password>
+            </AutoLogon>
+            <FirstLogonCommands>
+                <SynchronousCommand wcm:action="add">
+                    <Order>1</Order>
+                    <Description>Suppress the new-network location prompt</Description>
+                    <CommandLine>reg.exe ADD "HKLM\SYSTEM\CurrentControlSet\Control\Network\NewNetworkWindowOff" /f</CommandLine>
+                </SynchronousCommand>
+            </FirstLogonCommands>
+            <OOBE>
+                <HideEULAPage>true</HideEULAPage>
+                <NetworkLocation>Home</NetworkLocation>
+                <ProtectYourPC>3</ProtectYourPC>
+                <SkipMachineOOBE>true</SkipMachineOOBE>
+                <SkipUserOOBE>true</SkipUserOOBE>
+            </OOBE>
+            <TimeZone>@@FENPOD_INSERT_TIME_ZONE_WIN_NAME@@</TimeZone>
+            <UserAccounts>
+@@FENPOD_COND_IS_USER_LOGIN_ADMINISTRATOR@@
+                <!-- The login is the built-in Administrator: only set its password. -->
+                <AdministratorPassword>
+                    <Value>@@FENPOD_INSERT_USER_PASSWORD_ELEMENT@@</Value>
+                    <PlainText>true</PlainText>
+                </AdministratorPassword>
+@@FENPOD_COND_END@@
+@@FENPOD_COND_IS_USER_LOGIN_NOT_ADMINISTRATOR@@
+                <!-- Separate local admin account; built-in Administrator gets the same password. -->
+                <AdministratorPassword>
+                    <Value>@@FENPOD_INSERT_ROOT_PASSWORD_ELEMENT@@</Value>
+                    <PlainText>true</PlainText>
+                </AdministratorPassword>
+                <LocalAccounts>
+                    <LocalAccount wcm:action="add">
+                        <Name>@@FENPOD_INSERT_USER_LOGIN_ELEMENT@@</Name>
+                        <DisplayName>@@FENPOD_INSERT_USER_FULL_NAME_ELEMENT@@</DisplayName>
+                        <Group>Administrators;Users</Group>
+                        <Password>
+                            <Value>@@FENPOD_INSERT_USER_PASSWORD_ELEMENT@@</Value>
+                            <PlainText>true</PlainText>
+                        </Password>
+                    </LocalAccount>
+                </LocalAccounts>
+@@FENPOD_COND_END@@
+            </UserAccounts>
+            <VisualEffects>
+                <FontSmoothing>ClearType</FontSmoothing>
+            </VisualEffects>
+        </component>
+    </settings>
+</unattend>

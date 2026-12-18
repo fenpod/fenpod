@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 16 16" role="img" aria-label="Fenpod: Attention">
+  <title>Fenpod: Attention</title>
+  <rect x="1" y="1" width="14" height="14" rx="3" fill="#EA580C"/>
+  <g fill="#FFFFFF" color="#FFFFFF">
+    <path d="M4 5l3 3-3 3" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M10 4h2v5h-2z M10 11h2v2h-2z"/>
+  </g>
+</svg>

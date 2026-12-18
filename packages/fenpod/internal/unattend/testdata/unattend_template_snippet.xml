@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+    <settings pass="windowsPE">
+        <component name="Microsoft-Windows-Setup"
+            processorArchitecture="@@FENPOD_INSERT_OS_ARCH_ATTRIB_DQ@@"
+            publicKeyToken="31bf3856ad364e35" language="neutral"
+            versionScope="nonSxS">
+@@FENPOD_COND_IS_FIRMWARE_UEFI@@
+            <DiskConfiguration><Disk><DiskID>0</DiskID></Disk></DiskConfiguration>
+@@FENPOD_COND_END@@
+            <ImageInstall>
+                <OSImage>
+                    <InstallFrom>
+                        <MetaData wcm:action="add">
+                            <Key>/IMAGE/INDEX</Key>
+                            <Value>@@FENPOD_INSERT_IMAGE_INDEX_ELEMENT@@</Value>
+                        </MetaData>
+                    </InstallFrom>
+                </OSImage>
+            </ImageInstall>
+        </component>
+    </settings>
+    <settings pass="oobeSystem">
+        <component name="Microsoft-Windows-Shell-Setup"
+            processorArchitecture="@@FENPOD_INSERT_OS_ARCH_ATTRIB_DQ@@"
+            publicKeyToken="31bf3856ad364e35" language="neutral"
+            versionScope="nonSxS">
+@@FENPOD_COND_IS_USER_LOGIN_NOT_ADMINISTRATOR@@
+            <UserAccounts>
+                <LocalAccounts>
+                    <LocalAccount wcm:action="add">
+                        <Name>@@FENPOD_INSERT_USER_LOGIN_ELEMENT@@</Name>
+                        <Password>
+                            <Value>@@FENPOD_INSERT_USER_PASSWORD_ELEMENT@@</Value>
+                        </Password>
+                    </LocalAccount>
+                </LocalAccounts>
+            </UserAccounts>
+@@FENPOD_COND_END@@
+        </component>
+    </settings>
+</unattend>

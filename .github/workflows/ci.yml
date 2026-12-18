@@ -1,0 +1,190 @@
+# Linux + macOS: Go host/agent tests, offline CLI smokes, PowerShell validation, and
+# setup-host without a QEMU VM (CLI/toolchain sanity). Go only - no Python.
+
+name: CI
+
+on:
+  # PR branches run via pull_request only — push + pull_request ran every job twice.
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fenpod-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: |
+            packages/fenpod-core/go.mod
+            packages/fenpod/go.mod
+
+      - name: Install host toolchain (doctor / ISO)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso p7zip-full
+
+      - name: fenpod-core + fenpod tests + CLI contracts
+        run: ./scripts/run-tests.sh --go-host
+
+      - name: go host offline smoke (G5.4)
+        run: ./scripts/run-tests.sh --go-host-smoke
+
+      - name: cross-compile fenpod host release artifacts
+        run: ./scripts/release-fenpod-host.sh
+
+      - name: upload fenpod-host binaries (PR/main artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: fenpod-host-${{ github.sha }}
+          path: dist/fenpod-host/
+          if-no-files-found: error
+
+  fenpod-agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: |
+            packages/fenpod-agent/go.sum
+            packages/fenpod-core/go.sum
+
+      - name: fenpod-agent tests + cross-compile
+        run: ./scripts/run-tests.sh --go-agent --build-agent
+
+      - name: Verify Windows compile graph (import-cycle guard)
+        run: |
+          cd packages/fenpod-agent
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null ./...
+          GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./...
+          go vet ./...
+
+  fenpod-agent-windows:
+    # Windows-only agent tests (SetupComplete, provider dispatch). Runners bill at 2x, and
+    # the Linux job already cross-compiles + vets for Windows, so run on main only.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: |
+            packages/fenpod-agent/go.sum
+            packages/fenpod-core/go.sum
+
+      - name: fenpod-agent tests (Windows — SetupComplete + provider dispatch)
+        shell: bash
+        run: |
+          cd packages/fenpod-agent
+          go test ./... -count=1
+          go test ./internal/setup/... -count=1 -run 'RunSetupComplete' -v
+          go test ./internal/catalog/... -count=1 -run 'ProviderStep' -v
+
+  fenpod-tray-windows-arm:
+    # Keep the existing main-only policy for Windows runtime tests. The full
+    # windows-latest job above also runs the GDI smoke test on x64.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: |
+            packages/fenpod-agent/go.sum
+            packages/fenpod-core/go.sum
+      - name: Native ARM64 tray and GDI compatibility tests
+        working-directory: packages/fenpod-agent
+        run: go test ./internal/tray -count=1 -v
+
+  powershell-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # pwsh is preinstalled on GitHub-hosted ubuntu runners; the validator is
+      # `fenpod validate-powershell` (built from packages/fenpod by scripts/fenpod).
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: |
+            packages/fenpod-core/go.mod
+            packages/fenpod/go.mod
+
+      - name: Validate all PowerShell scripts (ASCII + pwsh parse)
+        run: ./scripts/run-tests.sh --powershell
+
+  host-matrix:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS runners bill at ~10x Linux: run them on pushes to main only, not on PRs.
+        os: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/main' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v5
+        with:
+          # Also exercise the newest Go release here; the module minimum is go 1.25.
+          go-version: "stable"
+          cache-dependency-path: |
+            packages/fenpod-core/go.mod
+            packages/fenpod/go.mod
+
+      - name: Install host toolchain (doctor / ISO)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso p7zip-full
+
+      # --tardoc / --split-pkg run only when the private Pro overlay is synced (skip in Community CI).
+      - name: Go host tests, declarative state smoke, Pro workload checks
+        run: ./scripts/run-tests.sh --go-host --smoke --tardoc --split-pkg
+
+      - name: Validate packaging install scripts
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          bash -n install.sh
+          bash -n packaging/install.sh
+          ./packaging/install.sh --help
+          test -f packaging/homebrew/fenpod-go.rb
+
+  qemu-linux-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: |
+            packages/fenpod-core/go.mod
+            packages/fenpod/go.mod
+
+      - name: Install QEMU (KVM profile smoke)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf xorriso p7zip-full
+
+      - name: Linux QEMU launch profile + argv (Go)
+        run: ./scripts/run-tests.sh --qemu-linux
+
+      - name: setup-host via Go (QEMU hypervisor prerequisites)
+        env:
+          FENPOD_HYPERVISOR: qemu
+        run: ./scripts/run-tests.sh --setup-host

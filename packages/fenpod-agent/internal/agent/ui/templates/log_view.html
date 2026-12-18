@@ -1,0 +1,8 @@
+{{define "log_view"}}{{template "layout-head" .}}
+<p class="link-row"><a href="/ui/logs">← logs</a></p>
+<p class="page-sub"><code>{{.LogViewPath}}</code></p>
+{{if .LogViewEmpty}}
+<div class="empty-state mb-4">File missing or empty. Run catalog / bootstrap / upgrade to populate.</div>
+{{end}}
+<pre>{{.LogViewText}}</pre>
+{{template "layout-foot" .}}{{end}}

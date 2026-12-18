@@ -1,0 +1,5 @@
+#!/bin/sh
+# Git pre-commit: validate staged .ps1/.cmd (ASCII + pwsh parse).
+set -e
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)"
+exec "$ROOT/scripts/validate-powershell.sh" --staged

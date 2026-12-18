@@ -1,0 +1,14 @@
+task: fenpod.channel-probe
+components:
+  channel:
+    checks:
+    - name: artifact HTTP /health
+      type: http_get
+      url: ${artifact_base}/health
+      body_contains: fenpod-artifact-http
+    - name: harness GET download
+      type: http_get
+      url: ${artifact_base}/harness/packages/windows-vm/scripts/Write-FenpodProgress.ps1
+      min_body_bytes: 100
+    - name: progress POST
+      type: progress_post

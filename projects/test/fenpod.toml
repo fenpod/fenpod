@@ -1,0 +1,19 @@
+fenpod_schema = 1
+
+[harness]
+root = "../.."
+
+[workspace]
+root = "."
+id = "test"
+
+[shares]
+harness = "fenpod"
+workspace = "project"
+
+[state]
+file = "state/target.yaml"
+
+[deploy]
+[[deploy.steps]]
+kind = "dev-minimal"

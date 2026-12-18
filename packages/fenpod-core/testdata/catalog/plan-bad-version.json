@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "steps": [
+    {
+      "package_id": "git",
+      "provider": "winget",
+      "install": {}
+    }
+  ]
+}

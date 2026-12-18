@@ -1,0 +1,34 @@
+# Generic Windows 11 dev VM for teams on macOS or Linux hosts.
+#
+# Bootstrap:  fenpod project up --project projects/dev-minimal --from-scratch
+# Guest only: fenpod project up --project projects/dev-minimal --apply-guest
+#
+# Catalog: bundle:windows-app-testing (WinGet, WebView2, VC++, Git, .NET 8, Chrome, Notepad++)
+schema_version: "1.0"
+
+metadata:
+  name: Dev minimal (Windows app testing)
+  id: dev-minimal-windows
+  tags: [dev, catalog, cross-platform]
+
+runtime:
+  hypervisor: qemu
+  resource_profile: medium
+
+host:
+  tools:
+    - qemu
+
+windows:
+  ostype: Windows11_64
+  install:
+    source: iso
+    image: win11pro
+    unattended: true
+
+install:
+  - bundle:windows-app-testing
+  - powershell-7:latest
+  - windows-terminal:latest
+
+phases: []

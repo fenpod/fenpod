@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "comment": "Copy to image-manifest.json. Each image may include qemu.* so fenpod automate can warn when ISO_MANIFEST_ID does not match host CPU (amd64 vs arm64).",
+  "images": [
+    {
+      "id": "ws2022-eval-x64",
+      "description": "Windows Server 2022 Evaluation, English (United States), ISO, 64-bit \u2014 from Eval Center download picker.",
+      "kind": "iso",
+      "url": "https://go.microsoft.com/fwlink/p/?LinkID=2195280&clcid=0x409&culture=en-us&country=US",
+      "filename": "SERVER_EVAL_x64FRE_en-us.iso",
+      "verify_sha256": false,
+      "content_length_bytes": 5044094976,
+      "content_length_note": "Observed 2026-04-03 via HTTP HEAD on the fwlink; Last-Modified on CDN was 2022-03-16. If Microsoft replaces the ISO, update this value or re-enable sha256 after you compute it locally.",
+      "source_page": "https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2022",
+      "catalog_selection": {
+        "product": "Windows Server 2022",
+        "language": "English (United States)",
+        "format": "ISO downloads",
+        "architecture": "64-bit edition"
+      },
+      "prerequisites": [
+        "Review Windows Server 2022 release notes and system requirements.",
+        "Register, then download and install. (This evaluation edition expires in 180 days.)",
+        "You may receive emails with resources to guide you through your evaluation."
+      ],
+      "installation_guidelines": [
+        "After installation, install the latest servicing package.",
+        "Go to the Microsoft Update Catalog and search for \"Windows Server 2022\".",
+        "Evaluation versions of Windows Server must activate over the internet in the first 10 days to avoid automatic shutdown."
+      ],
+      "sha256": "",
+      "sha256_note": "Eval Center often does not list a public SHA-256 for this ISO; verify_sha256 is false. After download you may run: shasum -a 256 SERVER_EVAL_x64FRE_en-us.iso and set sha256 + verify_sha256 true for future runs.",
+      "qemu": {
+        "guest_arch": "amd64",
+        "supported_host_arch": [
+          "amd64"
+        ],
+        "windows_ostype_hint": "Windows2022_64",
+        "role": "windows_server_eval_x64",
+        "notes": "darwin:amd64 (Intel Mac) and linux:amd64. Not for arm64 hosts \u2014 use win11-client-arm64 on Apple Silicon and Linux aarch64."
+      }
+    },
+    {
+      "id": "ws2025-eval-x64",
+      "description": "Windows Server 2025 Evaluation ISO (x64) when offered on Eval Center \u2014 same WOW64 + 32-bit ACE story as 2022.",
+      "kind": "iso",
+      "url": "https://go.microsoft.com/fwlink/?linkid=2293312&clcid=0x409&culture=en-us&country=us",
+      "filename": "26100.1742.240906-0331.ge_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso",
+      "qemu": {
+        "guest_arch": "amd64",
+        "supported_host_arch": [
+          "amd64"
+        ],
+        "windows_ostype_hint": "Windows2022_64",
+        "role": "windows_server_eval_x64",
+        "notes": "Confirm ostype with fenpod image guide if registration fails. Not for arm64 hosts."
+      },
+      "verify_sha256": false,
+      "content_length_bytes": 6014152704,
+      "source_page": "https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2025",
+      "sha256_note": "Eval Center often does not list a public SHA-256; verify_sha256 is false.",
+      "sha256": ""
+    },
+    {
+      "id": "example-wde-qemu-amd64",
+      "description": "Example OVA/ZIP dev desktop image (legacy; use kind=iso). Not supported by fenpod image download.",
+      "kind": "iso",
+      "url": "https://download.microsoft.com/download/REPLACE/Win11_REPLACE_DevEnv.zip",
+      "sha256": "REPLACE_WITH_64_HEX_CHARS_FROM_MICROSOFT_PAGE",
+      "filename": "Win11_WDE_DevEnv.zip",
+      "qemu": {
+        "guest_arch": "amd64",
+        "supported_host_arch": [
+          "amd64"
+        ],
+        "windows_ostype_hint": "Windows11_64",
+        "role": "wde_ova_amd64",
+        "notes": "OVA targets x64 guests; use on amd64 hosts only."
+      }
+    },
+    {
+      "id": "win11-client-x64",
+      "description": "Windows 11 x64 (Intel Mac, Linux x86_64) \u2014 developer desktop; unattended install selects Windows 11 Pro on multi-edition ISOs.",
+      "kind": "iso",
+      "url": "https://www.microsoft.com/software-download/windows11",
+      "sha256": "",
+      "verify_sha256": true,
+      "filename": "REPLACE_Win11_x64_Pro.iso",
+      "source_page": "https://www.microsoft.com/software-download/windows11",
+      "catalog_selection": {
+        "product": "Windows 11",
+        "architecture": "x64",
+        "edition_note": "Select Pro at install or use fenpod image resolve-index on multi-edition ISOs"
+      },
+      "installation_guidelines": [
+        "Download the x64 ISO from the Microsoft software download page (not ARM64).",
+        "Use fenpod image resolve-index to pick Windows 11 Pro when the ISO contains Home and Pro.",
+        "Prefer this entry over ws2022-eval-x64 for dev-minimal / .NET / Rust guests."
+      ],
+      "qemu": {
+        "guest_arch": "amd64",
+        "supported_host_arch": [
+          "amd64"
+        ],
+        "windows_ostype_hint": "Windows11_64",
+        "role": "windows_11_client_amd64",
+        "notes": "darwin:amd64 (Intel Mac) and linux:amd64. Pair with ISO_MANIFEST_ID=win11-client-x64 or dev-minimal profile."
+      },
+      "microsoft_download": {
+        "product_edition_id": 3321,
+        "referer": "https://www.microsoft.com/en-us/software-download/windows11",
+        "guest_arch": "amd64",
+        "locale": "en-US",
+        "language": "English (United States)",
+        "release_label": "25H2 v2 (26200.x)",
+        "build_major": 26200
+      }
+    },
+    {
+      "id": "win11-client-arm64",
+      "description": "Windows 11 ARM64 \u2014 macOS Apple Silicon (darwin:arm64) and Linux aarch64 (linux:arm64); unattended install selects Windows 11 Pro on multi-edition ISOs.",
+      "kind": "iso",
+      "url": "https://www.microsoft.com/software-download/windows11arm64",
+      "sha256": "",
+      "verify_sha256": true,
+      "sha256_note": "SHA-256 fetched live from Microsoft's verify table (Playwright) when empty.",
+      "filename": "win11-arm64-multi-edition.iso",
+      "source_page": "https://www.microsoft.com/software-download/windows11arm64",
+      "content_length_note": "Use Microsoft ARM64 download page; paste signed URL + sha256 when you have them.",
+      "installation_guidelines": [
+        "Download ARM64 disk image only \u2014 x64 Server/client ISOs will not boot on arm64 hosts.",
+        "Use fenpod image resolve-index to pick Windows 11 Pro when the ISO contains Home and Pro."
+      ],
+      "qemu": {
+        "guest_arch": "arm64",
+        "supported_host_arch": [
+          "arm64"
+        ],
+        "windows_ostype_hint": "Windows11_ARM64",
+        "role": "windows_11_client_arm64",
+        "notes": "Mandatory on Apple Silicon and Linux arm64. Sumex validators (x86) run under guest emulation."
+      },
+      "microsoft_download": {
+        "product_edition_id": 3324,
+        "referer": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+        "guest_arch": "arm64",
+        "locale": "en-US",
+        "language": "English (United States)",
+        "release_label": "25H2 v2 (26200.x)",
+        "build_major": 26200
+      }
+    }
+  ]
+}

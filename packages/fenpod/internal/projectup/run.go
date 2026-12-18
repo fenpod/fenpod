@@ -1,0 +1,259 @@
+package projectup
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	coreprogress "github.com/fenpod/fenpod/packages/fenpod-core/progress"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/artifact"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/automate"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/deployprogress"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/env"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/executor/apply"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/executor/guest"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/project"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/scratch"
+)
+
+type Result struct {
+	OK             bool               `json:"ok"`
+	Status         string             `json:"status"`
+	Message        string             `json:"message"`
+	Implementation string             `json:"implementation"`
+	DryRun         bool               `json:"dry_run"`
+	VMOnly         bool               `json:"vm_only"`
+	Automate       automate.Result    `json:"automate"`
+	ApplyGuest     *apply.ApplyResult `json:"apply_guest,omitempty"`
+	StartedAt      string             `json:"started_at"`
+	FinishedAt     string             `json:"finished_at,omitempty"`
+}
+
+type Options struct {
+	DryRun         bool
+	VMOnly         bool // skip guest apply
+	ApplyGuest     bool
+	FromScratch    bool
+	ConfirmDestroy bool
+	SkipCreate     bool
+	ProjectDir     string
+	HarnessRoot    string
+	VMName         string
+	PlanPath       string
+	WindowsISO     string
+}
+
+// Run composes automate (+ optional apply --guest). First-time create still fail-closed via automate.
+func Run(opts Options) Result {
+	started := time.Now().UTC()
+	res := Result{
+		Implementation: "go",
+		DryRun:         opts.DryRun,
+		VMOnly:         opts.VMOnly,
+		StartedAt:      started.Format(time.RFC3339),
+	}
+	var proj *project.Project
+	if opts.ProjectDir != "" {
+		if p, err := project.LoadForCLI(opts.ProjectDir); err == nil {
+			proj = &p
+		}
+	}
+	progressDir := ""
+	httpBase := ""
+	if proj != nil {
+		progressDir = filepath.Join(proj.WorkspaceRoot, ".fenpod", "progress")
+	}
+	// Keep artifact HTTP up for host→guest deploy progress + catalog/mirror for the
+	// whole project-up (including wait-guest once the agent is up).
+	if proj != nil && env.ArtifactHTTPEnabled() && !opts.DryRun {
+		release, artRes, artErr := artifact.Acquire(artifact.Roots{
+			HarnessRoot:   proj.HarnessRoot,
+			WorkspaceRoot: proj.WorkspaceRoot,
+			ProgressDir:   progressDir,
+		})
+		if artErr != nil {
+			res.OK = false
+			res.Status = "artifact_http_error"
+			res.Message = artErr.Error()
+			res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+			return res
+		}
+		defer release()
+		if artRes.Port > 0 {
+			httpBase = fmt.Sprintf("http://127.0.0.1:%d", artRes.Port)
+		}
+	}
+	op := coreprogress.OperationApplyGuest
+	if opts.FromScratch {
+		op = coreprogress.OperationFromScratch
+	}
+	pub := deployprogress.New(fmt.Sprintf("project-up-%d", started.Unix()), op, progressDir, httpBase)
+	deployprogress.SetActive(pub)
+	defer deployprogress.ClearActive()
+	// Defers run LIFO: QuiesceForGuest (republish+hold) then ClearActive then
+	// artifact release — guest tray can poll the terminal frame before :18765 dies.
+	if httpBase != "" {
+		defer deployprogress.QuiesceForGuest(pub)
+	}
+	if opts.FromScratch {
+		// Belt-and-suspenders with automate.destroyForFromScratch: clear before
+		// create/apply so a failed destroy or "VM already absent" path cannot
+		// leave durable-ok skips for the new guest.
+		if proj != nil {
+			scratch.ClearFromScratchApplyState(proj)
+		}
+		pub.BeginPhase(deployprogress.PhaseCreateVM, "creating / wiping VM")
+	} else if opts.ApplyGuest && !opts.VMOnly {
+		pub.BeginPhase(deployprogress.PhaseCatalogPlan, "preparing guest apply")
+	}
+
+	createSpec := qemu.CreateVmSpec{
+		VMName:     opts.VMName,
+		WindowsISO: opts.WindowsISO,
+		RepoRoot:   opts.HarnessRoot,
+	}
+	if proj != nil {
+		// Project [[network.forward]] (billing WebApp/API, Sumex REST, …) must land in
+		// launch-spec.json / QEMU hostfwd or host verify cannot reach guest ports.
+		createSpec.NATRules = project.ResolveNATRules(*proj)
+	}
+	if opts.WindowsISO != "" {
+		createSpec.InstallISORepacked = false // PrepareForCreate will repack when needed
+	}
+	auto := automate.Run(automate.Options{
+		DryRun:         opts.DryRun,
+		FromScratch:    opts.FromScratch,
+		ConfirmDestroy: opts.ConfirmDestroy,
+		SkipCreate:     opts.SkipCreate,
+		ProjectDir:     opts.ProjectDir,
+		HarnessRoot:    opts.HarnessRoot,
+		VMName:         opts.VMName,
+		CreateSpec:     createSpec,
+	})
+	res.Automate = auto
+	if !auto.OK {
+		pub.Fail(auto.Message)
+		res.OK = false
+		res.Status = "automate_failed"
+		res.Message = auto.Message
+		res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+		return res
+	}
+	if opts.VMOnly || !opts.ApplyGuest {
+		pub.Complete("VM ready (guest apply not requested)")
+		res.OK = true
+		if opts.DryRun {
+			res.Status = "dry_run"
+			res.Message = "project up dry-run (vm-only / no apply-guest)"
+		} else {
+			res.Status = "vm_ready"
+			res.Message = "project up complete (VM path); guest apply not requested"
+		}
+		res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+		return res
+	}
+
+	planPath := opts.PlanPath
+	if planPath == "" && proj != nil {
+		synced, n, syncErr := guest.SyncGuestCatalogPlan(guest.SyncPlanOptions{
+			Project:      proj,
+			PreferRemote: true,
+		})
+		if syncErr != nil {
+			pub.Fail(syncErr.Error())
+			res.OK = false
+			res.Status = "guest_plan_sync_failed"
+			res.Message = syncErr.Error()
+			res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+			return res
+		}
+		planPath = synced
+		_ = n
+	}
+	onlyIDs := env.GuestScriptOnlyPackageIDs()
+	var guestApply apply.ApplyResult
+	if len(onlyIDs) > 0 {
+		// Iteration shortcut: skip catalog-plan when targeting specific guest packages.
+		guestApply = apply.ApplyResult{OK: true, Status: "noop", Message: "catalog-plan skipped (FENPOD_GUEST_SCRIPT_ONLY)"}
+		fmt.Fprintf(os.Stderr, "Skipping catalog-plan (FENPOD_GUEST_SCRIPT_ONLY=%s)\n", strings.Join(onlyIDs, ","))
+	} else {
+		guestApply = apply.ApplyGuestCatalogPlan(apply.ApplyOptions{
+			Project:  proj,
+			PlanPath: planPath,
+			VMDir:    auto.VMDir,
+			DryRun:   opts.DryRun,
+		})
+	}
+	res.ApplyGuest = &guestApply
+	if !guestApply.OK {
+		pub.Fail(guestApply.Message)
+		res.OK = false
+		res.Status = "apply_guest_failed"
+		res.Message = guestApply.Message
+		res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+		return res
+	}
+
+	// guest_script / agent_task / agent_upgrade / guest_url_catalog (billing-dev bulk)
+	if proj != nil {
+		pkgs, resolveErr := guest.ResolveStatePackages(proj, "")
+		if resolveErr != nil {
+			pub.Fail(resolveErr.Error())
+			res.OK = false
+			res.Status = "guest_scripts_resolve_failed"
+			res.Message = resolveErr.Error()
+			res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+			return res
+		}
+		scriptPkgs := guest.FilterGuestScriptPackages(pkgs)
+		scriptPkgs = guest.FilterGuestScriptPackagesByID(scriptPkgs, onlyIDs)
+		if len(scriptPkgs) > 0 {
+			pub.BeginPhase(deployprogress.PhaseGuestPackages, fmt.Sprintf("%d guest package(s)", len(scriptPkgs)))
+			scriptRes := apply.GuestScriptInstalls(apply.GuestScriptInstallOptions{
+				Project:     proj,
+				Packages:    scriptPkgs,
+				VMDir:       auto.VMDir,
+				DryRun:      opts.DryRun,
+				RunID:       guestApply.RunID,
+				FromScratch: opts.FromScratch,
+			})
+			if !scriptRes.OK {
+				pub.Fail(scriptRes.Message)
+				res.ApplyGuest = &scriptRes
+				res.OK = false
+				res.Status = "apply_guest_scripts_failed"
+				res.Message = scriptRes.Message
+				res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+				return res
+			}
+			guestApply.GuestSteps = append(guestApply.GuestSteps, scriptRes.GuestSteps...)
+			if scriptRes.Status != "noop" {
+				guestApply.Message = guestApply.Message + "; " + scriptRes.Message
+				if opts.DryRun {
+					guestApply.Status = "dry_run"
+				}
+			}
+			res.ApplyGuest = &guestApply
+		}
+	}
+
+	res.OK = true
+	if opts.DryRun {
+		res.Status = "dry_run"
+		res.Message = "project up dry-run (automate + apply-guest planned)"
+	} else {
+		res.Status = "ok"
+		res.Message = "project up complete"
+	}
+	pub.BeginPhase(deployprogress.PhaseVerify, "deploy finished")
+	pub.Complete(res.Message)
+	res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+	return res
+}
+
+func FormatText(res Result) string {
+	return fmt.Sprintf("project up %s ok=%v automate=%s", res.Status, res.OK, res.Automate.Status)
+}

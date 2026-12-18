@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "role": "additional",
+  "steps": [
+    {
+      "package_id": "git",
+      "provider": "winget",
+      "install": {
+        "winget_id": "Git.Git"
+      }
+    }
+  ]
+}

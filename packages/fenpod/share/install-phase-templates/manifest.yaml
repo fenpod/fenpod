@@ -1,0 +1,40 @@
+version: 1
+comment: >
+  Reference screenshots for install-phase template matching. Each top-level
+  locale (en, de, …) contains entries keyed by image_manifest_id from
+  image-manifest.json. Transparent pixels in RGBA reference PNGs are ignored during matching.
+  Prefer --mask-region 0,0.88,1,1 for desktop (taskbar only).
+  When Microsoft changes setup or desktop UI for a
+  Windows release, capture fresh references for that id (or add a new id).
+
+defaults:
+  compare_width: 160
+  min_match_score: 0.78
+
+locales:
+  en:
+    win11-client-arm64:
+      label: "Windows 11 client ARM64 (en-US)"
+      phases:
+        desktop:
+          min_score: 0.75
+          region: [0.0, 0.88, 1.0, 1.0]
+          templates: [reference.png]
+        display_uninitialized:
+          min_score: 0.95
+          templates: [reference.png]
+        uefi_boot_manager:
+          # TianoCore + "Start boot option" (install USB still attached confuses UEFI).
+          min_score: 0.85
+          templates: [reference.png]
+        setup_error_dialog:
+          min_score: 0.80
+          templates: [reference.png]
+        automatic_repair:
+          # TianoCore logo + "Diagnosing your PC" (Windows Automatic Repair).
+          # Spinner animates; logo/text stay stable (observed full-frame ≥0.99).
+          min_score: 0.85
+          templates: [reference.png]
+    _default:
+      label: "Generic English fallback (low confidence)"
+      phases: {}

@@ -1,0 +1,37 @@
+# Example declarative state using the public Fenpod catalog (VS Community workload).
+# For Mac/Linux app testing without full VS, see windows-app-testing.yaml and bundle:windows-app-testing.
+#
+# Plan:  fenpod plan-state examples/state/dev-win11pro-catalog.yaml
+# Apply: fenpod apply-state examples/state/dev-win11pro-catalog.yaml --dry-run
+schema_version: "1.0"
+
+metadata:
+  name: Dev Windows 11 Pro + desktop toolchain (catalog)
+  id: dev-win11pro-catalog
+  tags: [example, catalog, dev]
+
+runtime:
+  hypervisor: qemu
+  resource_profile: medium
+
+windows:
+  ostype: Windows11_64
+  install:
+    source: iso
+    image: win11pro
+    unattended: true
+
+# Shorthand install specs (Name:version). Bundles: bundle:dev-desktop
+install:
+  - bundle:dev-desktop
+  - dotnet-sdk-8:latest
+
+catalog:
+  merge: []
+
+phases:
+  - id: provision
+    description: Guest packages resolved from catalog (apply engine not yet run)
+    steps:
+      - kind: install
+        spec: vc-redist-x64:latest

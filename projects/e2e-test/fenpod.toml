@@ -1,0 +1,22 @@
+# Canonical workspace for automated / e2e runs against this repository.
+# Treat as desired-state input to ``fenpod project validate`` / ``project up`` (like deploy specs elsewhere).
+
+fenpod_schema = 1
+
+[harness]
+root = "../.."
+
+[workspace]
+root = "."
+
+[shares]
+harness = "fenpod"
+workspace = "project"
+
+[vm]
+# Dedicated name so CI / local e2e do not collide with default ``TardocVm``-named appliances.
+name = "FenpodE2e"
+
+[deploy]
+[[deploy.steps]]
+kind = "dev-minimal"

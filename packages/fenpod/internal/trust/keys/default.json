@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "comment": "Bundled Fenpod catalog signing keys",
+  "keys": [
+    {
+      "id": "winbox-official-2026",
+      "algorithm": "ed25519",
+      "public_key": "h7lPNHj10qPUxSb1WAHIuRsDS9XxrBVx3sk9y18GhAs=",
+      "comment": "Official fenpod-catalog.json on GitHub Pages"
+    }
+  ]
+}

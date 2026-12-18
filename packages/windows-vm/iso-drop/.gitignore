@@ -1,0 +1,4 @@
+# Drop Windows installation ISOs here. Do not commit multi-gigabyte binaries.
+*.iso
+*.ISO
+*.fenpod-meta.json

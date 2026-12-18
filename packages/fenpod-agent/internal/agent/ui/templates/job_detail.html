@@ -1,0 +1,45 @@
+{{define "job_detail"}}{{template "layout-head" .}}
+{{if .JobPersisted}}
+<div class="card card-waiting mb-6">
+  <p class="text-sm text-amber-200/90">Persisted job record from a prior agent session. Stdout/stderr were not saved to disk; use the related logs below.</p>
+</div>
+{{end}}
+<div class="card mb-6">
+  <ul class="kv-list">
+    {{if .Job}}
+    <li><strong>Status</strong> <span class="badge {{statusBadge (printf "%s" .Job.Status)}}">{{.Job.Status}}</span></li>
+    <li><strong>Command</strong> <code>{{.Command}}</code></li>
+    {{if .Job.TaskType}}<li><strong>Task</strong> <code>{{.Job.TaskType}}</code></li>{{end}}
+    <li><strong>Started</strong> {{.Job.StartedAt.Format "2006-01-02 15:04:05 UTC"}}</li>
+    {{if not .Job.FinishedAt.IsZero}}<li><strong>Finished</strong> {{.Job.FinishedAt.Format "2006-01-02 15:04:05 UTC"}}</li>{{end}}
+    {{if .Job.ExitCode}}<li><strong>Exit code</strong> {{.Job.ExitCode}}</li>{{end}}
+    {{if .Job.Error}}<li><strong>Error</strong> <span class="text-rose-300">{{.Job.Error}}</span></li>{{end}}
+    {{else if .HistoryEntry}}
+    <li><strong>Status</strong> <span class="badge {{statusBadge .HistoryEntry.Status}}">{{.HistoryEntry.Status}}</span></li>
+    <li><strong>Task</strong> <code>{{.HistoryEntry.TaskType}}</code></li>
+    <li><strong>Command</strong> <code>{{.Command}}</code></li>
+    {{if .HistoryEntry.StartedAt}}<li><strong>Started</strong> {{.HistoryEntry.StartedAt}}</li>{{else}}<li><strong>Recorded</strong> {{.HistoryEntry.TS}}</li>{{end}}
+    {{if .HistoryEntry.FinishedAt}}<li><strong>Finished</strong> {{.HistoryEntry.FinishedAt}}</li>{{end}}
+    <li><strong>Exit code</strong> {{.HistoryEntry.ExitCode}}</li>
+    {{if .HistoryEntry.Error}}<li><strong>Error</strong> <span class="text-rose-300">{{.HistoryEntry.Error}}</span></li>{{end}}
+    {{end}}
+  </ul>
+</div>
+{{if .JobLogHints}}
+<h2 class="section-title">Related logs</h2>
+<p class="link-row mb-6">
+  {{range .JobLogHints}}
+  {{if eq .LogID "catalog-plan"}}<a href="/ui/logs/view?id=catalog-plan">{{.Label}}</a>
+  {{else if eq .LogID "upgrade"}}<a href="/ui/logs/view?id=upgrade">{{.Label}}</a>
+  {{else if eq .Label "Catalog status"}}<a href="/ui/catalog">Catalog status</a>
+  {{else if eq .Label "Progress"}}<a href="/ui/progress">Progress</a>
+  {{else}}<span class="text-slate-500">{{.Label}}</span>{{end}}
+  {{end}}
+</p>
+{{end}}
+<h2 class="section-title">Stdout</h2>
+<pre>{{if .Stdout}}{{.Stdout}}{{else}}<span class="text-slate-500">(empty)</span>{{end}}</pre>
+<h2 class="section-title">Stderr</h2>
+<pre>{{if .Stderr}}{{.Stderr}}{{else}}<span class="text-slate-500">(empty)</span>{{end}}</pre>
+<p class="link-row"><a href="/v1/jobs/{{if .Job}}{{.Job.ID}}{{else}}{{.HistoryEntry.JobID}}{{end}}">JSON job</a><a href="/ui/jobs">← all jobs</a></p>
+{{template "layout-foot" .}}{{end}}

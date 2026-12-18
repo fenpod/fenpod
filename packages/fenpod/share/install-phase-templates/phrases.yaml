@@ -1,0 +1,40 @@
+# Locale-scoped phrase hints for Vision/Tesseract OCR install-phase labeling.
+# Matching is case-insensitive substring against OCR output.
+# Prefer distinctive setup/UEFI/error strings; desktop is weak via OCR — use templates.
+
+version: 1
+defaults:
+  min_phrase_hits: 1
+
+locales:
+  en:
+    uefi_boot_manager:
+      - "start boot option"
+      - "boot manager"
+      - "enter setup"
+      - "boot maintenance manager"
+    setup_error_dialog:
+      - "restarted unexpectedly"
+      - "windows installation"
+      - "restart install"
+      - "continue"
+    automatic_repair:
+      - "diagnosing your pc"
+      - "automatic repair"
+      - "repairing your pc"
+      - "your pc did not start correctly"
+    specialize:
+      - "getting devices ready"
+      - "just a moment"
+      - "getting ready"
+      - "working on updates"
+    winpe_copying:
+      - "installing windows"
+      - "copying files"
+      - "getting files ready"
+      - "percent complete"
+    desktop:
+      # Weak signals only — prefer template/alpha for desktop.
+      - "search"
+      - "widgets"
+    display_uninitialized: []

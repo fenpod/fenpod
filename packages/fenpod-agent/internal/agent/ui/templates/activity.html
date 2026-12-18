@@ -1,0 +1,76 @@
+{{define "activity"}}{{template "layout-head" .}}
+<meta http-equiv="refresh" content="2">
+<p class="page-sub">Auto-refreshes every 2s · <a href="/v1/activity">/v1/activity</a> JSON</p>
+{{if .CurrentActivity.Progress}}
+<section class="card card-highlight mb-8">
+  <h2 class="section-title mt-0 mb-4">Deploy progress</h2>
+  <div class="progress-block">
+    <div class="progress-meta">
+      <span>Overall{{if .CurrentActivity.Progress.Phase}} · {{.CurrentActivity.Progress.Phase}}{{end}}{{if .CurrentActivity.Progress.Operation}} · {{.CurrentActivity.Progress.Operation}}{{end}}</span>
+      <span>{{.CurrentActivity.Progress.OverallPct}}%</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" style="width:{{.CurrentActivity.Progress.OverallPct}}%"></div></div>
+  </div>
+  <div class="progress-block mt-4">
+    <div class="progress-meta">
+      <span>Current task{{if .CurrentActivity.Progress.TaskLabel}} · {{.CurrentActivity.Progress.TaskLabel}}{{end}}{{if eq .CurrentActivity.Progress.TaskStatus "waiting"}} <span class="badge badge-queued">waiting</span>{{end}}</span>
+      <span>{{.CurrentActivity.Progress.TaskPct}}%</span>
+    </div>
+    <div class="progress-track{{if eq .CurrentActivity.Progress.TaskStatus "waiting"}} progress-track-wait{{end}}"><div class="progress-fill{{if eq .CurrentActivity.Progress.TaskStatus "waiting"}} progress-fill-wait{{end}}" style="width:{{.CurrentActivity.Progress.TaskPct}}%"></div></div>
+    {{if .CurrentActivity.Progress.Message}}<p class="progress-msg">{{.CurrentActivity.Progress.Message}}</p>{{end}}
+  </div>
+</section>
+{{end}}
+<h2 class="section-title">Current activity</h2>
+{{if .CurrentActivity.Active}}
+<div class="card{{if .CurrentActivity.WaitingOn}} card-waiting{{else}} card-highlight{{end}}">
+  <p class="text-lg font-semibold text-white">{{.CurrentActivity.Summary}}</p>
+  <ul class="kv-list mt-4">
+    <li><strong>Kind</strong> {{.CurrentActivity.Kind}}</li>
+    {{if .CurrentActivity.TaskType}}<li><strong>Task</strong> <code>{{.CurrentActivity.TaskType}}</code></li>{{end}}
+    {{if .CurrentActivity.JobID}}<li><strong>Job</strong> <code>{{.CurrentActivity.JobID}}</code></li>{{end}}
+    <li><strong>Since</strong> {{.CurrentActivity.StartedAt}}</li>
+    {{if .CurrentActivity.WaitingOn}}<li><strong>Waiting on</strong> <code>{{.CurrentActivity.WaitingOn}}</code></li>{{end}}
+    {{if .CurrentActivity.LogTail}}<li><strong>Installer log</strong> <code>{{.CurrentActivity.LogTail}}</code></li>{{end}}
+    {{if .CurrentActivity.TimingLabel}}<li><strong>Time</strong> {{.CurrentActivity.TimingLabel}}</li>{{end}}
+    {{if .CurrentActivity.Detail}}<li><strong>Detail</strong> <code>{{.CurrentActivity.Detail}}</code></li>{{end}}
+  </ul>
+</div>
+{{else}}
+<div class="empty-state">Idle — no active task or job in this agent process.</div>
+{{end}}
+<h2 class="section-title">Running jobs</h2>
+<div class="overflow-x-auto">
+<table class="data-table">
+  <thead><tr><th>ID</th><th>Status</th><th>Task</th><th>Command</th><th>Started</th></tr></thead>
+  <tbody>
+  {{range .RunningJobs}}
+  <tr>
+    <td><a href="/ui/jobs/{{.ID}}">{{.ID}}</a></td>
+    <td><span class="badge {{statusBadge .Status}}">{{.Status}}</span></td>
+    <td>{{.TaskType}}</td><td><code>{{.Command}}</code></td><td class="text-slate-500">{{.Started}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="5" class="text-slate-500">No queued/running jobs in this session.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+<h2 class="section-title">Recent HTTP requests</h2>
+<div class="overflow-x-auto">
+<table class="data-table">
+  <thead><tr><th>Time</th><th>Method</th><th>Path</th><th>Status</th><th>ms</th><th>Detail</th></tr></thead>
+  <tbody>
+  {{range .HTTPRows}}
+  <tr>
+    <td class="text-slate-500">{{.TS}}</td><td>{{.Method}}</td><td><code>{{.Path}}</code></td>
+    <td><span class="badge {{httpStatusBadge .Status}}">{{.Status}}</span></td>
+    <td>{{.DurationMs}}</td><td class="text-slate-500">{{.Detail}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="6" class="text-slate-500">No HTTP requests recorded yet in this process.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "layout-foot" .}}{{end}}

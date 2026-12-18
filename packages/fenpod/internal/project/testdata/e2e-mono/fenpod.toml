@@ -1,0 +1,21 @@
+# Single-share (mono) workspace: harness and workspace roots are the same directory.
+# Minimal tree under this folder satisfies ``image-manifest.json`` discovery.
+
+fenpod_schema = 1
+
+[harness]
+root = "."
+
+[workspace]
+root = "."
+
+[shares]
+harness = "fenpod"
+workspace = "project"
+
+[vm]
+name = "FenpodE2eMono"
+
+[deploy]
+[[deploy.steps]]
+kind = "dev-minimal"

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "comment": "Optional operator helpers on the provisioning ISO. Catalog/orchestration PowerShell is not shipped.",
+  "files": [
+    {
+      "harness": "packages/windows-vm/scripts/Tail-FenpodGuestLogs.ps1",
+      "guest": "scripts/Tail-FenpodGuestLogs.ps1"
+    },
+    {
+      "harness": "packages/windows-vm/diagnostics.manifest.json",
+      "guest": "diagnostics.manifest.json"
+    }
+  ]
+}

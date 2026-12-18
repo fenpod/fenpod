@@ -1,0 +1,54 @@
+---
+description: Prefer smart automation, rich failure feedback, and actionable logs over manual user configuration
+alwaysApply: true
+---
+
+# Observability-first automation (Fenpod)
+
+Default to **working without user configuration**. When detection or recovery needs extra work (PATH scans, wrapper parsing, filesystem probes), do it — a few hundred milliseconds at `create-vm` time is acceptable.
+
+## Automation before configuration
+
+- Discover tools and assets automatically (QEMU binaries, unattended templates, provisioning ISO builders).
+- Treat env vars (`FENPOD_*`, `QEMU_*`) as **overrides**, not prerequisites.
+- Fail with **what was tried** and **what to check next**, not “set this variable”.
+
+## Fail loud, fail actionable
+
+On any pipeline failure (`create-vm`, `automate`, host apply, guest catalog):
+
+1. **Flush deferred UI** after Rich Live / progress panels (`ui_log.flush_deferred`).
+2. Print a **headline** plus **every error line** (not only `"N step(s) failed"`).
+3. Point to **persistent logs**: `.cache/fenpod/ui.log`, `guest-control.log`, project `.fenpod/guest-diagnostics/latest.log`.
+4. On guest failures, pull **guest log tails** when WinRM guest exec is available (`guest_feedback`).
+
+Use `failure_report.report_operation_failure()` for consistent failure output.
+
+## Success should leave an audit trail too
+
+Log resolved paths for non-obvious discovery (template source, provisioning ISO path, VM name, catalog plan path) at `info`/`kv` level — they land in `ui.log` even when the TUI is busy.
+
+## Iterate-friendly defaults
+
+- Prefer idempotent retries (`destroy-vm` + `--from-scratch`) over partial manual repair.
+- When adding a new failure mode, add a test that asserts the **error message** (or log line) contains the root cause.
+- Do not swallow subprocess stderr; include it in `tui.err` and `ui.log`.
+
+## Deployment hardening (host + guest)
+
+**Fail closed by default.** Partial success is worse than a loud stop with recovery steps.
+
+### Host
+
+- Validate provisioning ISO **staging layout** before `mkiso` (`SetupComplete.cmd`, UAC policy, catalog plans).
+- Abort provisioning ISO build when catalog artifact downloads fail unless `FENPOD_PROVISIONING_ALLOW_PARTIAL=1`.
+- Log resolved paths (unattended template, provisioning ISO, VM name) on every create-vm.
+- When `automate` skips create-vm because the VM exists, run a **deployment health audit** (provisioning ISO freshness, guest ping, Check-GuestProvision, pending guest apply).
+
+### Guest
+
+- Before guest catalog apply, verify **SYSTEM SetupComplete** via `C:\Provisioning\fenpod\setupcomplete.log` (must end with `fenpod-setupcomplete ok`). Fail apply unless `FENPOD_SETUPCOMPLETE_WARN_ONLY=1`.
+- Guest service tune remains a **hard failure** on guest apply; dev UAC is best-effort with actionable hints.
+- On any guest failure, emit diagnostics (`guest_feedback`: log tails, `.fenpod/guest-diagnostics/latest.log`).
+
+Use `deployment_hardening.py` for shared validation; extend `failure_report.report_operation_failure()` for uniform CLI output.

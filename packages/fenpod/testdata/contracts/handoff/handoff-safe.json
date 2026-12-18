@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "event": "handoff-safe",
+  "setupPhase": "ready",
+  "hint": "Service ready — safe for automate and install handoff",
+  "ts": "2026-01-01T00:00:00Z",
+  "vmHint": "fenpod-test-arm64"
+}

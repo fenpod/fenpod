@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "comment": "Reference only \u2014 not merged automatically. Documents Fenpod catalog package providers and typical version fields.",
+  "_providers": {
+    "winget": {
+      "target": "guest",
+      "fields": [
+        "winget_id",
+        "winget_args"
+      ],
+      "unattended_defaults": [
+        "--disable-interactivity",
+        "--silent",
+        "--exact",
+        "--accept-package-agreements",
+        "--accept-source-agreements",
+        "--scope machine"
+      ],
+      "reference": "https://github.com/microsoft/winget-cli/blob/master/doc/windows/package-manager/winget/install.md",
+      "example": {
+        "provider": "winget",
+        "versions": {
+          "latest": {
+            "winget_id": "Git.Git",
+            "winget_args": [
+              "--accept-package-agreements",
+              "--accept-source-agreements"
+            ]
+          }
+        }
+      }
+    },
+    "choco_bootstrap": {
+      "target": "guest",
+      "fields": [
+        "bootstrap_script_url"
+      ],
+      "notes": "Installs Chocolatey itself; run before choco packages."
+    },
+    "choco": {
+      "target": "guest",
+      "fields": [
+        "choco_package",
+        "choco_version",
+        "choco_args"
+      ],
+      "notes": "Requires choco_bootstrap earlier in the plan or bundle.",
+      "example": {
+        "provider": "choco",
+        "versions": {
+          "latest": {
+            "choco_package": "git",
+            "choco_args": [
+              "--allow-downgrade"
+            ]
+          }
+        }
+      }
+    },
+    "scoop_bootstrap": {
+      "target": "guest",
+      "fields": [
+        "bootstrap_script_url"
+      ],
+      "notes": "Installs Scoop; run before scoop packages. Default URL: https://get.scoop.sh"
+    },
+    "scoop": {
+      "target": "guest",
+      "fields": [
+        "scoop_package",
+        "scoop_version",
+        "scoop_args",
+        "scoop_buckets"
+      ],
+      "notes": "Requires scoop_bootstrap earlier in the plan or bundle. scoop_buckets adds extras/java/etc. before install.",
+      "example": {
+        "provider": "scoop",
+        "versions": {
+          "latest": {
+            "scoop_package": "git",
+            "scoop_args": []
+          }
+        }
+      }
+    },
+    "exe": {
+      "target": "guest",
+      "host_staged": true,
+      "fields": [
+        "url",
+        "url_fallbacks",
+        "filename",
+        "sha256",
+        "content_length_bytes",
+        "silent_args"
+      ],
+      "notes": "Host downloads with curl + SHA-256; packed on provisioning ISO (SetupComplete) or guestcontrol apply."
+    },
+    "msi": {
+      "target": "guest",
+      "host_staged": true,
+      "fields": "same as exe",
+      "unattended_defaults": [
+        "msiexec /package <path> /quiet /norestart"
+      ],
+      "reference": "https://learn.microsoft.com/en-us/windows/win32/msi/standard-installer-command-line-options",
+      "notes": "Catalog silent_args append vendor properties. Exit 3010 = success, reboot required."
+    },
+    "zip": {
+      "target": "guest",
+      "host_staged": true,
+      "fields": [
+        "url",
+        "filename",
+        "sha256",
+        "archive_inner_glob",
+        "extract_subdir",
+        "silent_args"
+      ],
+      "notes": "Host downloads .zip; guest Expand-Archive, finds inner setup (glob), runs exe/msi."
+    },
+    "guest_url_catalog": {
+      "target": "guest",
+      "fields": [
+        "manifest",
+        "items",
+        "staging_dir",
+        "user_agent"
+      ],
+      "notes": "Guest downloads url list (exe/msi/zip) inside VM. Schema: share/schema/guest-url-catalog-v1.schema.json"
+    },
+    "guest_script": {
+      "target": "guest",
+      "fields": [
+        "script",
+        "script_root",
+        "argv",
+        "copy"
+      ],
+      "notes": "Project or harness PowerShell; full custom deploy logic."
+    },
+    "documented": {
+      "target": "host",
+      "fields": [
+        "install_url",
+        "notes"
+      ],
+      "notes": "host_tools only \u2014 print URL, manual install (e.g. Linux QEMU packages)."
+    },
+    "provisioning_iso_catalog": {
+      "target": "guest",
+      "paths_on_iso": [
+        "catalog/catalog-plan-initial.json",
+        "catalog/catalog-plan-additional.json"
+      ],
+      "notes": "Initial plan runs at SetupComplete (SYSTEM). Additional plan is copied to project .fenpod/guest-catalog-plan.json for fenpod project state apply --guest."
+    },
+    "provisioning_iso_uac": {
+      "target": "guest",
+      "path_on_iso": "policy/uac-dev-never-notify.reg",
+      "notes": "Generated at fenpod build-provisioning-iso / create-vm. Applied as LOCAL SYSTEM via reg import in Run-SetupComplete.ps1 (replaces unattend specialize reg.exe hooks)."
+    },
+    "catalog_plan": {
+      "target": "guest",
+      "script": "scripts/Install-FenpodCatalogPlan.ps1",
+      "schema": "share/schema/guest-catalog-plan-v1.schema.json",
+      "notes": "Host materializes ordered steps; one guestcontrol run. Default: FENPOD_CATALOG_BATCH=1."
+    },
+    "post_script": {
+      "target": "guest",
+      "applies_to": [
+        "winget",
+        "choco_bootstrap",
+        "choco",
+        "scoop_bootstrap",
+        "scoop",
+        "exe",
+        "msi",
+        "zip",
+        "guest_url_catalog",
+        "portable_zip"
+      ],
+      "fields": [
+        "post_script",
+        "post_script_root",
+        "post_argv",
+        "post_copy"
+      ],
+      "notes": "Optional PowerShell hook run after the provider step succeeds. Same path/copy semantics as guest_script (script_root harness|workspace). Host enriches plans with post_script_guest at apply time."
+    },
+    "portable_zip": {
+      "target": "guest",
+      "host_staged": true,
+      "fields": [
+        "url",
+        "filename",
+        "sha256",
+        "install_dir",
+        "strip_single_root",
+        "launcher_glob",
+        "shim_name"
+      ],
+      "notes": "Host downloads .zip; guest extracts to install_dir (no setup.exe). Optional shim in C:\\ProgramData\\fenpod\\bin."
+    },
+    "package_requires": {
+      "target": "catalog",
+      "fields": [
+        "requires"
+      ],
+      "notes": "Optional list on any package entry: specs installed automatically before the package (deduped)."
+    }
+  },
+  "packages": {},
+  "bundles": {}
+}

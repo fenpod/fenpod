@@ -1,0 +1,23 @@
+schema_version: '1.0'
+metadata:
+  name: test
+  id: test
+  tags:
+  - dev
+runtime:
+  hypervisor: qemu
+  resource_profile: large
+host:
+  tools:
+  - qemu
+windows:
+  ostype: Windows11_ARM64
+  install:
+    source: iso
+    image: win11pro
+    unattended: true
+install:
+- bundle:windows-app-testing
+- powershell-7:latest
+- windows-terminal:latest
+phases: []

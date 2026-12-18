@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fenpod.dev/schema/guest-catalog-plan-v1.json",
+  "title": "Fenpod guest catalog install plan",
+  "type": "object",
+  "required": [
+    "version",
+    "steps"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "initial",
+        "additional"
+      ],
+      "description": "initial = provisioning ISO at SetupComplete; additional = guest apply after VM is up."
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    }
+  },
+  "$defs": {
+    "step": {
+      "type": "object",
+      "required": [
+        "package_id",
+        "provider",
+        "install"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "package_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "winget",
+            "choco_bootstrap",
+            "choco",
+            "scoop_bootstrap",
+            "scoop",
+            "exe",
+            "msi",
+            "zip"
+          ]
+        },
+        "install": {
+          "$ref": "#/$defs/installSpec"
+        },
+        "artifact_path": {
+          "type": "string",
+          "description": "Guest path for host-staged exe/msi/zip (required for those providers)."
+        }
+      }
+    },
+    "installSpec": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "post_script": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Relative path to PowerShell run after provider install succeeds."
+        },
+        "post_script_root": {
+          "type": "string",
+          "enum": [
+            "harness",
+            "workspace"
+          ],
+          "description": "Base for post_script and post_copy (default harness)."
+        },
+        "post_argv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Arguments passed to post_script."
+        },
+        "post_copy": {
+          "type": "array",
+          "description": "Same shape as guest_script copy: host files staged beside post_script."
+        },
+        "post_script_guest": {
+          "type": "string",
+          "description": "Host-enriched guest path; not authored in catalog JSON."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,196 @@
+---
+title: Install
+description: Install the fenpod CLI (macOS & Linux) — a single Go binary, from a GitHub Release or built from a checkout.
+outline: deep
+editLink: https://github.com/fenpod/fenpod/edit/main/packaging/README.md
+---
+
+# Installing Fenpod (macOS & Linux)
+
+Canonical source for this page; the [documentation site](https://fenpod.com/install) includes it via a VitePress rewrite. For VM work, read **[Getting started](https://fenpod.com/onboarding)** and **[Windows ISO](https://fenpod.com/windows-iso)** first.
+
+## What this installer does
+
+**`./install.sh`** (thin wrapper → **`packaging/install.sh`**) and the Homebrew flow below install:
+
+- **`fenpod`** — a single, statically linked Go binary for QEMU-based Windows VM automation (no Python, pip, or pipx needed)
+- Missing **QEMU** / **xorriso** / **p7zip** via **`fenpod setup-host --install`** (default; skip with **`--skip-host-tools`**)
+
+They do **not** install a **Windows ISO** or create a VM.
+
+| Host | Typical QEMU stack |
+|------|-------------------|
+| **macOS** | `./install.sh` (or `fenpod setup-host --install`) installs **qemu**, **xorriso**, **p7zip** via Homebrew when missing. **p7zip** is required so Windows ISO extract still works when **hdiutil** cannot attach (common on headless hosts). |
+| **Linux** | Distro packages via **`fenpod setup-host --install`** (apt/dnf/pacman): **qemu-system-***, **xorriso**, **p7zip-full** (Debian/Ubuntu) or **p7zip** (Fedora/Arch), plus OVMF/firmware as needed. |
+
+**Recommended VM host path:**
+
+```bash
+./install.sh               # CLI + qemu/xorriso/p7zip when missing
+fenpod setup-host          # verify
+fenpod doctor
+```
+
+Or, if the CLI is already installed: **`fenpod setup-host --install`**.
+
+## Installer output
+
+**`install.sh` / `packaging/install.sh`** uses colored, structured output when stdout is a TTY. It respects **[NO_COLOR](https://no-color.org/)** and falls back to plain ASCII in CI or pipes (`curl … | bash`).
+
+| Variable | Effect |
+|----------|--------|
+| `NO_COLOR=1` | Disable ANSI colors |
+| `FENPOD_INSTALL_FORCE_COLOR=1` | Force colors (e.g. in a log viewer) |
+
+## Editions
+
+| Edition | What you get | Install |
+|---------|--------------|---------|
+| **Community** (default) | Apache-2.0 CLI + QEMU VMs + generic catalog apply | `curl …/install.sh \| bash` or GitHub Release binary |
+| **Pro** | Pro overlay build (`-tags fenpod_pro`); runs as Community without a licence | `install-pro.sh <binary> [--license <license.json>]` |
+
+`fenpod version --format json` prints `"edition":"community"` or `"edition":"pro"` (Pro also reports `"pro_binary":true`). See [Editions](../docs/editions.md) and [licenses](../docs/licenses.md). Pro details: [Fenpod website](https://fenpod.com).
+
+Maintainer builds: `./scripts/sync-pro-overlay.sh pull && ./scripts/release-edition.sh pro` → `dist/fenpod-host/` (includes `install-pro.sh`).
+
+## How to distribute / install (macOS & Linux)
+
+| Path | Best for | Command |
+|------|----------|---------|
+| **Root `install.sh`** | Clone, GitHub source zip/tarball, curl one-liner | `./install.sh` or `curl …/install.sh \| bash` (checkout + Go → build from source; otherwise the GitHub Release binary; Go build from a shallow clone as last resort) |
+| **GitHub Release binaries** | Newcomers without a Go toolchain | `./scripts/release-edition.sh community` → attach `fenpod-<os>-<arch>` + `SHA256SUMS`; the installer fetches and verifies the matching asset (`--release`) |
+| **Local release directory** | Air-gapped hosts, testing a release build | `./install.sh --from-dir dist/fenpod-host` |
+| **Homebrew (macOS)** | Binary on PATH without cloning | `brew install --HEAD ./packaging/homebrew/fenpod-go.rb` then `fenpod setup-host --install` |
+| **`fenpod setup-host --install`** | CLI already installed | Installs missing qemu/xorriso/p7zip (brew / apt / dnf / pacman) |
+
+Canonical logic stays in **`packaging/install.sh`**; root **`install.sh`** is the public entrypoint so source archives unpack with `./install.sh` at the top level.
+
+## Quick start (recommended)
+
+The host CLI is a **Go binary**. The installer picks its source automatically:
+
+1. **Checkout + `go` on `PATH`** (Go 1.25+) → builds with **`./scripts/build-fenpod.sh`** (Pro-capable when the Pro overlay is synced; behaves as Community without a license).
+2. **Otherwise** → downloads **`fenpod-<os>-<arch>`** from GitHub Releases and verifies it against **`SHA256SUMS`** when published.
+3. **No release asset** → shallow **git clone** + Go build (needs **git** and **go**).
+
+Force a source with **`--go`** (build) or **`--release`** (prebuilt binary).
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/fenpod/fenpod/main/install.sh | bash
+```
+
+**Pin a release tag** (after you publish tags):
+
+```bash
+FENPOD_RELEASE_TAG=v0.1.0 curl -fsSL https://raw.githubusercontent.com/fenpod/fenpod/main/install.sh | bash
+```
+
+**From a clone** (or GitHub source archive — `install.sh` is at the archive root):
+
+```bash
+./install.sh                                # CLI + qemu/xorriso/p7zip when missing
+./install.sh --skip-host-tools              # CLI only (CI / offline)
+./install.sh --go                           # require a Go build from source
+./install.sh --release                      # prebuilt release binary, no Go needed
+./install.sh --dry-run                      # show what would happen; writes nothing
+./install.sh --bin-dir /opt/fenpod/bin      # install somewhere other than ~/.local/bin
+```
+
+Then:
+
+```bash
+fenpod --help
+fenpod setup-host
+```
+
+The binary finds guest assets (`packages/windows-vm/`) by walking up from the current directory. Outside a checkout, point it at one with **`export FENPOD_HARNESS_ROOT=/path/to/fenpod`**.
+
+**Before VM automation:**
+
+1. Host tools are installed by default with **`./install.sh`**. If you used **`--skip-host-tools`**, run **`fenpod setup-host --install`**.
+2. Obtain the correct **Windows installation ISO** for your CPU — **[Windows ISO guide](https://fenpod.com/windows-iso)**.
+3. Run **`fenpod setup-host`** to verify (use **`--skip-qemu-check`** only for offline/CI-style runs without a VM).
+
+Quick ISO commands (from a repo clone):
+
+```bash
+fenpod image recommend
+fenpod image guide --format full
+fenpod image download-recommended   # when manifest URLs are configured
+```
+
+To pin a **commit** instead of `main`, use a `raw.githubusercontent.com/.../<sha>/install.sh` URL, or clone and run **`./install.sh`** locally.
+
+### Environment variables
+
+| Variable | Effect |
+|----------|--------|
+| `FENPOD_GO_BIN` | Install path of the binary (default `~/.local/bin/fenpod`; `--bin-dir DIR` sets `DIR/fenpod`) |
+| `FENPOD_RELEASE_TAG` | Release tag to download (`latest` default) |
+| `FENPOD_INSTALL_BINARY=0` | Never download a release binary; build with Go instead |
+| `FENPOD_GIT_REF` | Branch or tag for the remote git clone used by the Go-build fallback (`main` default) |
+| `WITH_HOST_TOOLS=1` | Install qemu/xorriso/p7zip when missing (default; `WITH_HOST_TOOLS=0` = `--skip-host-tools`) |
+
+### Options
+
+| Flag | Meaning |
+|------|--------|
+| *(none)* | Go build from a checkout when `go` is on `PATH`; else the GitHub Release binary; else clone + Go build |
+| `--go`, `--build` | Build from source with Go (clones the repo when not run from a checkout) |
+| `--release` | Only install the prebuilt GitHub Release binary |
+| `--from-dir DIR` | Install `DIR/fenpod-<os>-<arch>` (e.g. `dist/fenpod-host` from `./scripts/release-edition.sh community`); Pro binaries go through [`install-pro.sh`](./install-pro.sh) |
+| `--bin-dir DIR` | Install into `DIR` instead of `~/.local/bin` |
+| *(default)* | After CLI install, run **`fenpod setup-host --install`** (qemu/xorriso/p7zip when missing) |
+| `--skip-host-tools` | CLI only — do not install qemu/xorriso/p7zip |
+| `--with-host-tools` | No-op (host tools are already the default) |
+| `--dry-run` | Print the plan without writing anything; the host-tools step only prints the package-manager command |
+
+Re-running the installer replaces the binary in place (atomic rename).
+
+**Removed:** `--python`, `--pypi`, and `--venv-only` exit with a "no longer supported" error — the Python host (`fenpod` on PyPI, pipx, shared venv) was removed on 2026-11-17. If you still have it, run **`pipx uninstall fenpod`** (and `pipx uninstall sumex-ref-env`) and reinstall with **`./install.sh`**.
+
+---
+
+## Homebrew (macOS / Linuxbrew)
+
+```bash
+cd /path/to/fenpod
+brew install --HEAD ./packaging/homebrew/fenpod-go.rb
+```
+
+The formula builds the Community binary with Go and pulls **qemu**, **xorriso**, and **p7zip** as dependencies.
+
+---
+
+## Go host CLI from a checkout (developers)
+
+```bash
+./scripts/build-fenpod.sh                   # → bin/fenpod (Pro-capable when the Pro overlay is synced)
+./scripts/fenpod version                    # auto-builds bin/fenpod when missing
+./scripts/release-edition.sh community      # → dist/fenpod-host/fenpod-<os>-<arch> + SHA256SUMS
+./scripts/release-edition.sh pro            # → dist/fenpod-host/fenpod-pro-<os>-<arch> (private overlay)
+./scripts/release-fenpod-host.sh            # Community cross-compile only (same artifact names)
+```
+
+`FENPOD_HOST_IMPL=python` is rejected everywhere. Live e2e: `./scripts/e2e-qemu-local.sh`. The Microsoft ISO browser fallback drives a locally installed **Chrome/Chromium** via chromedp — **`fenpod image install-browser`** reports which browser it found (`FENPOD_CHROME_PATH` overrides); no Playwright or pip is involved. When Microsoft's bot protection rejects the automated browser, `fenpod image download <id> --interactive` opens a visible Chrome window for the user to complete the picker (Fenpod passively captures the link), and `--manual` opens the user's default browser and asks for the link to be pasted.
+
+---
+
+## QEMU on Linux
+
+Install **`qemu-system-x86_64`** or **`qemu-system-aarch64`** from your distribution, or let **`fenpod setup-host --install`** do it (apt/dnf/pacman). **git** is only needed for clone-based installs; **go** (1.25+) only for building from source.
+
+---
+
+## Troubleshooting
+
+| Symptom | What to try |
+|---------|-------------|
+| `fenpod: command not found` | Add **`~/.local/bin`** (or your `--bin-dir`) to **`PATH`**. |
+| Old Python `fenpod` still first on `PATH` | **`pipx uninstall fenpod`**, remove any `~/.local/share/fenpod/venv`, then re-run **`./install.sh`**; check with **`fenpod version --format json`** (`"implementation":"go"`). |
+| No release binary for your platform / tag | Install **Go 1.25+** and re-run (`--go`), or set **`FENPOD_RELEASE_TAG`**. |
+| `Checksum mismatch` | Re-download; if it persists, the release asset and `SHA256SUMS` disagree — report it. |
+| Remote install needs `git` | Only for the Go-build fallback — use **`--release`**, or clone and run **`./install.sh`**. |
+| `could not locate harness root` | Run from a checkout or **`export FENPOD_HARNESS_ROOT=/path/to/fenpod`**. |
+| QEMU / p7zip missing | **`fenpod setup-host --install`** or re-run **`./install.sh`**, then **`fenpod setup-host`**. |
+| `HTTP Error 404` for catalog / image-manifest URLs | Check **https://fenpod.com/** (private Pages); local **`packages/windows-vm/*.json`** and **`.cache/fenpod/`** still work offline. |

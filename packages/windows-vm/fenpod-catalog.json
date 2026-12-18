@@ -1,0 +1,1479 @@
+{
+  "version": 1,
+  "comment": "Public Fenpod catalog: Windows image aliases, winget/choco/exe packages, bundles for Mac/Linux hosts testing Windows apps via QEMU. Published at https://fenpod.com/fenpod-catalog.json",
+  "windows_images": {
+    "win11pro": {
+      "description": "Windows 11 Pro (multi-edition ISO; unattended selects Pro) \u2014 preferred desktop guest for app testing from macOS/Linux",
+      "tags": [
+        "win11",
+        "desktop",
+        "client",
+        "pro"
+      ],
+      "use_cases": [
+        "Default guest for WinUI, WPF, Electron, and .NET desktop apps",
+        "Cross-host dev: repo mounted via QEMU share from Mac or Linux",
+        "Pair with bundle:windows-app-testing or bundle:dev-minimal-cli"
+      ],
+      "editions": {
+        "summary": "Single ISO contains multiple consumer editions (Home, Pro, \u2026).",
+        "unattended_default": "Windows 11 Pro",
+        "resolve_command": "fenpod image resolve-index <path-to.iso>",
+        "avoid": "Windows 11 Home when Pro is available on the same image"
+      },
+      "by_host_arch": {
+        "amd64": {
+          "image_manifest_id": "win11-client-x64"
+        },
+        "arm64": {
+          "image_manifest_id": "win11-client-arm64"
+        }
+      }
+    },
+    "ws2022-eval": {
+      "description": "Windows Server 2022 Evaluation x64 (amd64 hosts) \u2014 Server SKU; use win11pro for typical GUI app testing",
+      "tags": [
+        "server",
+        "eval",
+        "amd64"
+      ],
+      "use_cases": [
+        "Server workloads, ACE/ODBC, and legacy integration tests on Intel/AMD hosts",
+        "Not for Apple Silicon or Linux arm64 (x64 guests unavailable there)"
+      ],
+      "editions": {
+        "summary": "Server eval ISO \u2014 choose Desktop Experience at install for ACE/VC++ GUI installers.",
+        "unattended_default": "Server Standard with Desktop Experience",
+        "resolve_command": "fenpod image resolve-index <path-to.iso>"
+      },
+      "by_host_arch": {
+        "amd64": {
+          "image_manifest_id": "ws2022-eval-x64"
+        }
+      }
+    },
+    "server2022": {
+      "description": "Alias for Windows Server 2022 Evaluation (ws2022-eval)",
+      "by_host_arch": {
+        "amd64": {
+          "image_manifest_id": "ws2022-eval-x64"
+        }
+      }
+    },
+    "win11": {
+      "description": "Alias for Windows 11 Pro client (win11pro)",
+      "editions": {
+        "summary": "Single ISO contains multiple consumer editions (Home, Pro, \u2026).",
+        "unattended_default": "Windows 11 Pro",
+        "resolve_command": "fenpod image resolve-index <path-to.iso>",
+        "avoid": "Windows 11 Home when Pro is available on the same image"
+      },
+      "by_host_arch": {
+        "amd64": {
+          "image_manifest_id": "win11-client-x64"
+        },
+        "arm64": {
+          "image_manifest_id": "win11-client-arm64"
+        }
+      }
+    }
+  },
+  "packages": {
+    "chocolatey": {
+      "display_name": "Chocolatey",
+      "provider": "choco_bootstrap",
+      "versions": {
+        "latest": {
+          "bootstrap_script_url": "https://community.chocolatey.org/install.ps1"
+        }
+      },
+      "default_version": "latest"
+    },
+    "scoop": {
+      "display_name": "Scoop",
+      "provider": "scoop_bootstrap",
+      "versions": {
+        "latest": {
+          "bootstrap_script_url": "https://get.scoop.sh"
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "scoop-pm"
+      ]
+    },
+    "app-installer": {
+      "display_name": "App Installer (WinGet)",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.AppInstaller",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "winget",
+        "win-get"
+      ]
+    },
+    "webview2": {
+      "display_name": "Microsoft Edge WebView2 Runtime",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.EdgeWebView2Runtime",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "webview2",
+        "edge-webview"
+      ]
+    },
+    "dotnet-sdk-3.1": {
+      "display_name": ".NET SDK 3.1",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.SDK.3_1",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-sdk-5": {
+      "display_name": ".NET SDK 5",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.SDK.5",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-sdk-6": {
+      "display_name": ".NET SDK 6",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.SDK.6",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-sdk-7": {
+      "display_name": ".NET SDK 7",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.SDK.7",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-sdk-8": {
+      "display_name": ".NET SDK 8",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.SDK.8",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "dotnet",
+        "dotnet-sdk"
+      ]
+    },
+    "dotnet-sdk-9": {
+      "display_name": ".NET SDK 9",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.SDK.9",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-sdk-10": {
+      "display_name": ".NET SDK 10",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.SDK.10",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "dotnet-latest"
+      ]
+    },
+    "dotnet-runtime-6": {
+      "display_name": ".NET Runtime 6",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.Runtime.6",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-runtime-8": {
+      "display_name": ".NET Runtime 8",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.Runtime.8",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-runtime-9": {
+      "display_name": ".NET Runtime 9",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.Runtime.9",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-runtime-10": {
+      "display_name": ".NET Runtime 10",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.Runtime.10",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-desktop-runtime-6": {
+      "display_name": ".NET Desktop Runtime 6",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.DesktopRuntime.6",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-desktop-runtime-8": {
+      "display_name": ".NET Desktop Runtime 8",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.DesktopRuntime.8",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-desktop-runtime-9": {
+      "display_name": ".NET Desktop Runtime 9",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.DesktopRuntime.9",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-desktop-runtime-10": {
+      "display_name": ".NET Desktop Runtime 10",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.DesktopRuntime.10",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "dotnet-aspnetcore-6": {
+      "display_name": "ASP.NET Core Runtime 6",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.AspNetCore.6",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "aspnetcore-6"
+      ]
+    },
+    "dotnet-aspnetcore-8": {
+      "display_name": "ASP.NET Core Runtime 8",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.AspNetCore.8",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "aspnetcore-8"
+      ]
+    },
+    "dotnet-aspnetcore-9": {
+      "display_name": "ASP.NET Core Runtime 9",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.AspNetCore.9",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "aspnetcore-9"
+      ]
+    },
+    "dotnet-aspnetcore-10": {
+      "display_name": "ASP.NET Core Runtime 10",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.AspNetCore.10",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "aspnetcore-10"
+      ]
+    },
+    "dotnet-framework-devpack": {
+      "display_name": ".NET Framework 4.x Developer Pack (4.6.2\u20134.8.1)",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.DotNet.Framework.DeveloperPack_4",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "dotnet-framework",
+        "net48-devpack"
+      ]
+    },
+    "visual-studio-community": {
+      "display_name": "Visual Studio Community 2022",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.VisualStudio.2022.Community",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements",
+            "--override",
+            "--wait --passive --add Microsoft.VisualStudio.Workload.ManagedDesktop --includeRecommended --add Microsoft.VisualStudio.Workload.NetWeb --includeRecommended"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "visual-studio",
+        "vs-community"
+      ]
+    },
+    "visual-studio-buildtools": {
+      "display_name": "Visual Studio Build Tools 2022",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.VisualStudio.2022.BuildTools",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "vs-buildtools",
+        "msbuild-tools"
+      ]
+    },
+    "vscode": {
+      "display_name": "Visual Studio Code",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.VisualStudioCode",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "code",
+        "vs-code"
+      ]
+    },
+    "git": {
+      "display_name": "Git",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Git.Git",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "github-cli": {
+      "display_name": "GitHub CLI",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "GitHub.cli",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "gh"
+      ]
+    },
+    "powershell-7": {
+      "display_name": "PowerShell 7",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.PowerShell",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "pwsh"
+      ]
+    },
+    "windows-terminal": {
+      "display_name": "Windows Terminal",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.WindowsTerminal",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "wt"
+      ]
+    },
+    "nuget-cli": {
+      "display_name": "NuGet CLI",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.NuGet",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "nuget"
+      ]
+    },
+    "nodejs-lts": {
+      "display_name": "Node.js LTS",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "OpenJS.NodeJS.LTS",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "node",
+        "nodejs"
+      ]
+    },
+    "python-312": {
+      "display_name": "Python 3.12",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Python.Python.3.12",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "python",
+        "python3"
+      ]
+    },
+    "golang": {
+      "display_name": "Go",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "GoLang.Go",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "go"
+      ]
+    },
+    "rust-msvc": {
+      "display_name": "Rust (MSVC toolchain)",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Rustlang.Rust.MSVC",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "rust"
+      ]
+    },
+    "openjdk-21": {
+      "display_name": "Microsoft OpenJDK 21",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.OpenJDK.21",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "java",
+        "jdk21"
+      ]
+    },
+    "azure-cli": {
+      "display_name": "Azure CLI",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.AzureCLI",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "az"
+      ]
+    },
+    "kubectl": {
+      "display_name": "kubectl",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Kubernetes.kubectl",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "k8s"
+      ]
+    },
+    "docker-desktop": {
+      "display_name": "Docker Desktop",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Docker.DockerDesktop",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "docker"
+      ]
+    },
+    "cmake": {
+      "display_name": "CMake",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Kitware.CMake",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "llvm": {
+      "display_name": "LLVM",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "LLVM.LLVM",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "clang"
+      ]
+    },
+    "7zip": {
+      "display_name": "7-Zip",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "7zip.7zip",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "windows-sdk": {
+      "display_name": "Windows SDK",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.WindowsSDK",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "winsdk"
+      ]
+    },
+    "edge": {
+      "display_name": "Microsoft Edge",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.Edge",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "chrome": {
+      "display_name": "Google Chrome",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Google.Chrome",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "firefox": {
+      "display_name": "Mozilla Firefox",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Mozilla.Firefox",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "playwright": {
+      "display_name": "Playwright (browser automation)",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.Playwright",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "innosetup": {
+      "display_name": "Inno Setup",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "JRSoftware.InnoSetup",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "inno"
+      ]
+    },
+    "wix-toolset": {
+      "display_name": "WiX Toolset",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "WiXToolset.WiXToolset",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "wix"
+      ]
+    },
+    "aws-cli": {
+      "display_name": "AWS CLI",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Amazon.AWSCLI",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "aws"
+      ]
+    },
+    "terraform": {
+      "display_name": "HashiCorp Terraform",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Hashicorp.Terraform",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "tf"
+      ]
+    },
+    "helm": {
+      "display_name": "Helm",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Helm.Helm",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "maven": {
+      "display_name": "Apache Maven",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Apache.Maven",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "gradle": {
+      "display_name": "Gradle",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Gradle.Gradle",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "python-313": {
+      "display_name": "Python 3.13",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Python.Python.3.13",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "postman": {
+      "display_name": "Postman",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Postman.Postman",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "fiddler-classic": {
+      "display_name": "Fiddler Classic",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Telerik.Fiddler.Classic",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "fiddler"
+      ]
+    },
+    "notepad-plus-plus": {
+      "display_name": "Notepad++",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Notepad++.Notepad++",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "npp"
+      ]
+    },
+    "winmerge": {
+      "display_name": "WinMerge",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "WinMerge.WinMerge",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "procexp": {
+      "display_name": "Sysinternals Process Explorer",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.Sysinternals.ProcessExplorer",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "process-explorer"
+      ]
+    },
+    "hxd": {
+      "display_name": "HxD Hex Editor",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "MHNexus.HxD",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "hex-editor-hxd"
+      ]
+    },
+    "imhex": {
+      "display_name": "ImHex",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "WerWolv.ImHex",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "hex-editor"
+      ]
+    },
+    "x64dbg": {
+      "display_name": "x64dbg",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "x64dbg.x64dbg",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "debugger",
+        "x64dbg-debugger"
+      ]
+    },
+    "dnspy": {
+      "display_name": "dnSpyEx (.NET debugger/disassembler)",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "dnSpyEx.dnSpy",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "dnspy-ex",
+        "dotnet-disassembler"
+      ]
+    },
+    "cutter": {
+      "display_name": "Cutter (Rizin GUI)",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Rizin.Cutter",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "rizin-cutter",
+        "ghidra-alternative"
+      ]
+    },
+    "sysinternals": {
+      "display_name": "Sysinternals Suite",
+      "provider": "winget",
+      "versions": {
+        "latest": {
+          "winget_id": "Microsoft.Sysinternals",
+          "winget_args": [
+            "--accept-package-agreements",
+            "--accept-source-agreements"
+          ]
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "sysinternals-suite"
+      ]
+    },
+    "vc-redist-x86": {
+      "display_name": "Microsoft VC++ 2015-2022 x86",
+      "provider": "exe",
+      "versions": {
+        "latest": {
+          "url": "https://aka.ms/vs/17/release/vc_redist.x86.exe",
+          "filename": "vc_redist.x86.exe",
+          "sha256": "0c09f2611660441084ce0df425c51c11e147e6447963c3690f97e0b25c55ed64",
+          "content_length_bytes": 13953392,
+          "silent_args": [
+            "/install",
+            "/quiet",
+            "/norestart"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "vc-redist-x64": {
+      "display_name": "Microsoft VC++ 2015-2022 x64",
+      "provider": "exe",
+      "versions": {
+        "latest": {
+          "url": "https://aka.ms/vs/17/release/vc_redist.x64.exe",
+          "filename": "vc_redist.x64.exe",
+          "sha256": "cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b",
+          "content_length_bytes": 25635768,
+          "silent_args": [
+            "/install",
+            "/quiet",
+            "/norestart"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "ace-32": {
+      "display_name": "Microsoft Access Database Engine 32-bit (ACE / Jet)",
+      "provider": "exe",
+      "versions": {
+        "latest": {
+          "url": "https://download.microsoft.com/download/3/5/C/35C84C36-661A-44E6-9324-8786B8DBE231/accessdatabaseengine.exe",
+          "filename": "AccessDatabaseEngine.exe",
+          "sha256": "adc0504656f390d225530ac09f1fc2113295c4f9baeffea1e983fecf4ac960f0",
+          "content_length_bytes": 81621424,
+          "timeout_seconds": 900,
+          "silent_args": [
+            "/quiet",
+            "/passive"
+          ],
+          "url_fallbacks": [
+            "https://download.microsoft.com/download/3/5/C/35C84C75-CDDD-4420-A940-C936E26701CE/AccessDatabaseEngine.exe"
+          ]
+        }
+      },
+      "default_version": "latest"
+    },
+    "ghidra": {
+      "display_name": "Ghidra (NSA SRE)",
+      "provider": "scoop",
+      "requires": [
+        "scoop:latest",
+        "openjdk-21:latest"
+      ],
+      "versions": {
+        "latest": {
+          "scoop_buckets": [
+            "extras"
+          ],
+          "scoop_package": "ghidra"
+        }
+      },
+      "default_version": "latest",
+      "aliases": [
+        "ghidra-sre",
+        "disassembler-ghidra"
+      ]
+    }
+  },
+  "host_tools": {
+    "qemu": {
+      "display_name": "QEMU",
+      "target": "host",
+      "detect": {
+        "command": "qemu-system-aarch64",
+        "version_flag": "--version"
+      },
+      "by_host_platform": {
+        "darwin:arm64": {
+          "provider": "brew",
+          "formula": "qemu",
+          "notes": "Apple Silicon \u2014 qemu-system-aarch64 for Windows 11 ARM64 guests"
+        },
+        "darwin:amd64": {
+          "provider": "brew",
+          "formula": "qemu",
+          "notes": "Intel Mac \u2014 qemu-system-x86_64 for Windows x64 guests"
+        },
+        "linux:amd64": {
+          "provider": "documented",
+          "install_url": "https://www.qemu.org/download/",
+          "notes": "Install qemu-system-x86_64 and OVMF for your distro"
+        },
+        "linux:arm64": {
+          "provider": "documented",
+          "install_url": "https://www.qemu.org/download/",
+          "notes": "Install qemu-system-aarch64 for your distro"
+        }
+      }
+    }
+  },
+  "bundles": {
+    "vc-ace-prerequisites": {
+      "description": "VC++ x86/x64 + 32-bit ACE (catalog guest/host staging)",
+      "install": [
+        "vc-redist-x86:latest",
+        "vc-redist-x64:latest",
+        "ace-32:latest"
+      ]
+    },
+    "sumex-prerequisites": {
+      "description": "Deprecated alias for vc-ace-prerequisites",
+      "install": [
+        "vc-redist-x86:latest",
+        "vc-redist-x64:latest",
+        "ace-32:latest"
+      ]
+    },
+    "dev-desktop": {
+      "description": "Chocolatey + Visual Studio Community (winget in guest)",
+      "install": [
+        "chocolatey:latest",
+        "visual-studio-community:latest"
+      ]
+    },
+    "dotnet-8-stack": {
+      "description": ".NET 8 SDK + runtime + desktop + ASP.NET Core",
+      "install": [
+        "dotnet-sdk-8:latest",
+        "dotnet-runtime-8:latest",
+        "dotnet-desktop-runtime-8:latest",
+        "dotnet-aspnetcore-8:latest"
+      ]
+    },
+    "dotnet-10-stack": {
+      "description": ".NET 10 SDK + runtime + desktop + ASP.NET Core (current)",
+      "install": [
+        "dotnet-sdk-10:latest",
+        "dotnet-runtime-10:latest",
+        "dotnet-desktop-runtime-10:latest",
+        "dotnet-aspnetcore-10:latest"
+      ]
+    },
+    "dotnet-legacy-desktop": {
+      "description": ".NET Framework 4.x devpack + .NET 8 SDK (maintain older + modern apps)",
+      "install": [
+        "dotnet-framework-devpack:latest",
+        "dotnet-sdk-8:latest",
+        "dotnet-desktop-runtime-8:latest"
+      ]
+    },
+    "windows-guest-prereqs": {
+      "description": "WinGet + WebView2 + VC++ redists + 7-Zip \u2014 install first on fresh Windows guests",
+      "install": [
+        "app-installer:latest",
+        "webview2:latest",
+        "vc-redist-x86:latest",
+        "vc-redist-x64:latest",
+        "7zip:latest"
+      ]
+    },
+    "windows-app-testing": {
+      "description": "Common runtime for testing Windows desktop/web apps from Mac/Linux hosts (includes Notepad++)",
+      "install": [
+        "app-installer:latest",
+        "webview2:latest",
+        "vc-redist-x86:latest",
+        "vc-redist-x64:latest",
+        "git:latest",
+        "dotnet-desktop-runtime-8:latest",
+        "dotnet-sdk-8:latest",
+        "chrome:latest",
+        "7zip:latest",
+        "notepad-plus-plus:latest"
+      ]
+    },
+    "dotnet-ci-headless": {
+      "description": "CI-style .NET build without full Visual Studio IDE",
+      "install": [
+        "app-installer:latest",
+        "webview2:latest",
+        "git:latest",
+        "dotnet-sdk-8:latest",
+        "visual-studio-buildtools:latest",
+        "nuget-cli:latest"
+      ]
+    },
+    "qa-web-automation": {
+      "description": "Browser + Playwright + Node for UI test runs in the guest",
+      "install": [
+        "app-installer:latest",
+        "webview2:latest",
+        "git:latest",
+        "nodejs-lts:latest",
+        "playwright:latest",
+        "chrome:latest"
+      ]
+    },
+    "installer-build-toolchain": {
+      "description": "Build Windows installers (Inno Setup, WiX) with MSVC toolchain",
+      "install": [
+        "app-installer:latest",
+        "vc-redist-x86:latest",
+        "vc-redist-x64:latest",
+        "visual-studio-buildtools:latest",
+        "windows-sdk:latest",
+        "innosetup:latest",
+        "wix-toolset:latest",
+        "git:latest"
+      ]
+    },
+    "cloud-dev-cli": {
+      "description": "Cloud and Kubernetes CLIs (parity with typical Mac/Linux dev laptops)",
+      "install": [
+        "app-installer:latest",
+        "git:latest",
+        "aws-cli:latest",
+        "azure-cli:latest",
+        "kubectl:latest",
+        "terraform:latest",
+        "helm:latest"
+      ]
+    },
+    "java-build": {
+      "description": "OpenJDK 21 + Maven + Gradle for JVM app testing",
+      "install": [
+        "app-installer:latest",
+        "git:latest",
+        "openjdk-21:latest",
+        "maven:latest",
+        "gradle:latest"
+      ]
+    },
+    "dotnet-9-stack": {
+      "description": ".NET 9 SDK + runtime + desktop + ASP.NET Core",
+      "install": [
+        "dotnet-sdk-9:latest",
+        "dotnet-runtime-9:latest",
+        "dotnet-desktop-runtime-9:latest",
+        "dotnet-aspnetcore-9:latest"
+      ]
+    },
+    "dev-minimal-cli": {
+      "description": "WinGet + WebView2 + Git + PowerShell 7 + Windows Terminal + .NET 8 SDK",
+      "install": [
+        "app-installer:latest",
+        "webview2:latest",
+        "git:latest",
+        "powershell-7:latest",
+        "windows-terminal:latest",
+        "dotnet-sdk-8:latest"
+      ]
+    },
+    "dev-web": {
+      "description": "dev-minimal-cli + Node.js LTS + ASP.NET Core 8",
+      "install": [
+        "app-installer:latest",
+        "webview2:latest",
+        "git:latest",
+        "powershell-7:latest",
+        "windows-terminal:latest",
+        "dotnet-sdk-8:latest",
+        "nodejs-lts:latest",
+        "dotnet-aspnetcore-8:latest"
+      ]
+    },
+    "dev-native-cpp": {
+      "description": "VC++ redists + VS Build Tools + CMake + Windows SDK",
+      "install": [
+        "vc-redist-x86:latest",
+        "vc-redist-x64:latest",
+        "visual-studio-buildtools:latest",
+        "cmake:latest",
+        "windows-sdk:latest"
+      ]
+    },
+    "dev-polyglot": {
+      "description": "Common polyglot stack: .NET 8, Node, Python, Go, Rust, Git, VS Code",
+      "install": [
+        "app-installer:latest",
+        "webview2:latest",
+        "chocolatey:latest",
+        "git:latest",
+        "dotnet-sdk-8:latest",
+        "nodejs-lts:latest",
+        "python-312:latest",
+        "golang:latest",
+        "rust-msvc:latest",
+        "vscode:latest"
+      ]
+    },
+    "reverse-engineering": {
+      "description": "Hex editors, debuggers, disassemblers, and Ghidra (Scoop + OpenJDK)",
+      "install": [
+        "app-installer:latest",
+        "7zip:latest",
+        "hxd:latest",
+        "imhex:latest",
+        "x64dbg:latest",
+        "dnspy:latest",
+        "cutter:latest",
+        "sysinternals:latest",
+        "ghidra:latest"
+      ]
+    },
+    "hex-editors": {
+      "description": "Lightweight hex editor pair (HxD + ImHex)",
+      "install": [
+        "app-installer:latest",
+        "hxd:latest",
+        "imhex:latest"
+      ]
+    },
+    "reverse-engineering-scoop": {
+      "description": "Scoop + OpenJDK + Ghidra when winget lacks a package",
+      "install": [
+        "scoop:latest",
+        "openjdk-21:latest",
+        "ghidra:latest"
+      ]
+    }
+  }
+}

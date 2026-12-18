@@ -1,0 +1,44 @@
+# Example: test Windows desktop/web apps from a macOS or Linux host (QEMU + catalog).
+#
+# Plan:  fenpod --project <workspace> plan-state examples/state/windows-app-testing.yaml
+#        fenpod plan-state examples/state/windows-app-testing.yaml
+#
+# Full flow (after automate / running VM):
+#   fenpod --project <workspace> project up --apply-guest
+#
+# Discover catalog: fenpod catalog show bundle:windows-app-testing
+schema_version: "1.0"
+
+metadata:
+  name: Windows app testing (catalog)
+  id: windows-app-testing
+  tags: [example, catalog, desktop, cross-platform]
+
+runtime:
+  hypervisor: qemu
+  resource_profile: medium
+
+host:
+  tools:
+    - qemu
+
+windows:
+  ostype: Windows11_64
+  install:
+    source: iso
+    image: win11pro
+    unattended: true
+
+# WinGet + WebView2 + VC++ + Git + .NET desktop + Chrome — see bundle:windows-app-testing
+install:
+  - bundle:windows-app-testing
+  - powershell-7:latest
+  - windows-terminal:latest
+
+catalog:
+  merge: []
+
+phases:
+  - id: provision
+    description: Guest catalog apply (winget + staged exe); run project up --apply-guest when VM is ready
+    steps: []

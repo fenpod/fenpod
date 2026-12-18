@@ -1,0 +1,26 @@
+{
+  "fenpod_iso_recommendations_schema": 1,
+  "comment": "Copy to iso-recommendations.json beside image-manifest.json. Keys are host_os:host_arch (see fenpod image recommend). Override defaults when you want Win11 Pro dev ISOs instead of Server eval on amd64.",
+  "hosts": {
+    "darwin:arm64": {
+      "image_id": "win11-client-arm64",
+      "label": "macOS Apple Silicon — Windows 11 ARM64 (Pro via image resolve-index)"
+    },
+    "darwin:amd64": {
+      "image_id": "ws2022-eval-x64",
+      "label": "macOS Intel — Server 2022 eval x64 (Sumex default); use win11-client-x64 for Pro dev desktop"
+    },
+    "linux:amd64": {
+      "image_id": "ws2022-eval-x64",
+      "label": "Linux x86_64 — Server 2022 eval x64 (Sumex default); use win11-client-x64 for Pro dev desktop"
+    },
+    "linux:arm64": {
+      "image_id": "win11-client-arm64",
+      "label": "Linux aarch64 — Windows 11 ARM64 (Pro via image resolve-index)"
+    },
+    "windows:amd64": {
+      "image_id": "ws2022-eval-x64",
+      "label": "Windows x64 host (unusual for this harness)"
+    }
+  }
+}

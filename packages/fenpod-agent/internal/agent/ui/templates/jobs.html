@@ -1,0 +1,42 @@
+{{define "jobs"}}{{template "layout-head" .}}
+<p class="page-sub">Current session jobs are in-memory. Persisted async tasks survive agent restarts — click any job for details.</p>
+<h2 class="section-title">Current session</h2>
+<div class="overflow-x-auto">
+<table class="data-table">
+  <thead><tr><th>ID</th><th>Status</th><th>Command</th><th>Started</th></tr></thead>
+  <tbody>
+  {{range .JobRows}}
+  <tr>
+    <td><a href="/ui/jobs/{{.ID}}">{{.ID}}</a></td>
+    <td><span class="badge {{statusBadge .Status}}">{{.Status}}</span></td>
+    <td><code>{{.Command}}</code></td>
+    <td class="text-slate-500">{{.Started}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="4" class="text-slate-500">No in-memory jobs — normal after restart or sync tasks.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+<h2 class="section-title">Recent async tasks (persisted)</h2>
+<div class="overflow-x-auto">
+<table class="data-table">
+  <thead><tr><th>Job</th><th>Status</th><th>Task</th><th>When</th><th>Exit</th><th>Error</th></tr></thead>
+  <tbody>
+  {{range .HistoryRows}}
+  <tr>
+    <td><a href="/ui/jobs/{{.ID}}">{{.ID}}</a></td>
+    <td><span class="badge {{statusBadge .Status}}">{{.Status}}</span></td>
+    <td><code>{{.Command}}</code></td>
+    <td class="text-slate-500">{{.Started}}</td>
+    <td>{{.ExitCode}}</td>
+    <td class="text-slate-500">{{.Error}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="6" class="text-slate-500">No persisted async task history yet.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+<p class="link-row mt-6"><a href="/ui/progress">Progress</a><a href="/ui/catalog">Catalog</a><a href="/ui/logs/view?id=catalog-plan">Catalog plan log</a></p>
+{{template "layout-foot" .}}{{end}}

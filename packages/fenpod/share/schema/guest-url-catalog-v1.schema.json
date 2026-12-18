@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fenpod.dev/schema/guest-url-catalog-v1.json",
+  "title": "Fenpod guest URL download catalog",
+  "type": "object",
+  "required": ["version", "items"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "userAgent": { "type": "string", "minLength": 1 },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/item" }
+    }
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "url": { "type": "string", "minLength": 1 },
+        "url_fallbacks": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "discover": {
+          "type": "object",
+          "required": ["overview_url"],
+          "additionalProperties": false,
+          "properties": {
+            "overview_url": { "type": "string", "minLength": 1 },
+            "link_regex": { "type": "string", "minLength": 1 },
+            "user_agent": { "type": "string", "minLength": 1 }
+          }
+        },
+        "filename": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+        "installer": { "type": "string", "enum": ["exe", "msi", "zip"] },
+        "archive_inner_glob": {
+          "type": "string",
+          "description": "When installer is zip: glob for setup exe/msi inside the archive (default *.exe)."
+        },
+        "extract_subdir": {
+          "type": "string",
+          "description": "Optional subdirectory within the extracted archive to search."
+        },
+        "silent_args": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "install_only": {
+          "type": "boolean",
+          "description": "If true, download to staging but do not run the installer (e.g. custom install script follows)."
+        }
+      },
+      "oneOf": [
+        { "required": ["url"] },
+        { "required": ["discover"] }
+      ]
+    }
+  }
+}

@@ -1,0 +1,51 @@
+package apply
+
+import (
+	"testing"
+
+	"github.com/fenpod/fenpod/packages/fenpod/internal/agent"
+)
+
+func TestCatalogPlanInterrupted(t *testing.T) {
+	cases := []struct {
+		name string
+		task agent.TaskRunResult
+		want bool
+	}{
+		{name: "exitMinusOne", task: agent.TaskRunResult{ExitCode: -1}, want: true},
+		{name: "stale", task: agent.TaskRunResult{Error: "agent restarted while job was in-flight (stale persisted status)"}, want: true},
+		{name: "unreachable", task: agent.TaskRunResult{Stderr: "agent unreachable while job was in-flight (agent may have restarted)"}, want: true},
+		{name: "notFound", task: agent.TaskRunResult{Error: "job not found", Stderr: "agent job job-1 not found while polling"}, want: true},
+		{name: "plainFail", task: agent.TaskRunResult{ExitCode: 1, Error: "installer exit 1"}, want: false},
+		{name: "timeout124", task: agent.TaskRunResult{ExitCode: 124, Error: "agent task job timed out"}, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := catalogPlanInterrupted(tc.task); got != tc.want {
+				t.Fatalf("got %v want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGuestPackageNeedsRebootPass(t *testing.T) {
+	cases := []struct {
+		name     string
+		task     agent.TaskRunResult
+		wantNeed bool
+		wantKind string
+	}{
+		{name: "exit301", task: agent.TaskRunResult{ExitCode: 301, OK: true}, wantNeed: true, wantKind: "exit-301"},
+		{name: "interrupt", task: agent.TaskRunResult{ExitCode: -1, Error: "agent unreachable while job was in-flight"}, wantNeed: true, wantKind: "agent-interrupt"},
+		{name: "ok", task: agent.TaskRunResult{ExitCode: 0, OK: true}, wantNeed: false},
+		{name: "fail1", task: agent.TaskRunResult{ExitCode: 1, Error: "DISM failed"}, wantNeed: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			need, kind := guestPackageNeedsRebootPass(tc.task)
+			if need != tc.wantNeed || kind != tc.wantKind {
+				t.Fatalf("need=%v kind=%q want need=%v kind=%q", need, kind, tc.wantNeed, tc.wantKind)
+			}
+		})
+	}
+}

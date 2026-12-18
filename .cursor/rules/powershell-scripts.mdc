@@ -1,0 +1,47 @@
+---
+description: PowerShell and batch scripts for Windows guest provisioning
+globs:
+  - "**/*.ps1"
+  - "**/*.cmd"
+---
+
+# PowerShell / CMD in this repo
+
+## After every `.ps1` / `.cmd` edit (agents and humans)
+
+Run the validator before committing:
+
+```bash
+# Files you just changed (fast)
+./scripts/validate-powershell.sh --changed
+
+# Or explicit paths
+./scripts/validate-powershell.sh packages/windows-vm/scripts/MyScript.ps1
+
+# Full repo (CI parity)
+./scripts/validate-powershell.sh --all
+```
+
+Requires `pwsh` for parse checks: `brew install powershell`.
+
+Checks: **UTF-8 BOM**, **ASCII-only** (no em dashes/arrows), **pwsh parser** for `.ps1`.
+
+## Before git commit
+
+One-time setup:
+
+```bash
+./scripts/install-git-hooks.sh
+```
+
+Pre-commit runs `./scripts/validate-powershell.sh --staged` automatically.
+
+## Guest scripts (`windows-vm/`)
+
+- Prefer **ASCII-only** in scripts copied to the install USB (non-ASCII breaks provisioning preflight).
+- After `Start-Process -Wait`, use `Get-FenpodNativeExitCode` patterns from `Fenpod-UnattendedInstall.ps1` — do not trust `$LASTEXITCODE` alone under `Set-StrictMode`.
+- Keep unattend-related `cmd.exe` one-liners <=259 characters (see `hooks._UNATTEND_COMMAND_PATH_MAX`).
+
+## `.cmd` files
+
+- ASCII-only is enforced; no pwsh parse. Keep `fenpod-stage.cmd` minimal.

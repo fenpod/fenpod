@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "metadata": {
+    "name": "Demo minimal Windows (no steps)",
+    "id": "demo-minimal-windows",
+    "tags": ["example", "non-sumex"]
+  },
+  "runtime": {
+    "hypervisor": "qemu",
+    "resource_profile": "small"
+  },
+  "windows": {
+    "ostype": "Windows11_64",
+    "install": {
+      "source": "iso",
+      "unattended": true
+    }
+  },
+  "phases": [
+    {
+      "id": "verify",
+      "description": "Placeholder phase for schema validation smoke tests",
+      "steps": []
+    }
+  ]
+}

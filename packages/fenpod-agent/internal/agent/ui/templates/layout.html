@@ -1,0 +1,36 @@
+{{define "layout-head"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} — Fenpod Agent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/ui/static/app.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topnav">
+      <div class="topnav-inner">
+        <a href="/ui/" class="brand"><span class="brand-dot"></span> Fenpod Agent</a>
+        <a href="/ui/" class="nav-link{{if eq .ActiveNav "dashboard"}} nav-link-active{{end}}">Dashboard</a>
+        <a href="/ui/catalog" class="nav-link{{if eq .ActiveNav "catalog"}} nav-link-active{{end}}">Catalog</a>
+        <a href="/ui/activity" class="nav-link{{if eq .ActiveNav "activity"}} nav-link-active{{end}}">Activity</a>
+        <a href="/ui/jobs" class="nav-link{{if eq .ActiveNav "jobs"}} nav-link-active{{end}}">Jobs</a>
+        <a href="/ui/progress" class="nav-link{{if eq .ActiveNav "progress"}} nav-link-active{{end}}">Progress</a>
+        <a href="/ui/logs" class="nav-link{{if eq .ActiveNav "logs"}} nav-link-active{{end}}">Logs</a>
+        <a href="/ui/provision" class="nav-link{{if eq .ActiveNav "provision"}} nav-link-active{{end}}">Provision</a>
+        <a href="/ui/logout" class="nav-link nav-link-muted">Sign out</a>
+      </div>
+    </header>
+    <main>
+      <h1 class="page-title">{{.Title}}</h1>
+{{end}}
+{{define "layout-foot"}}
+    </main>
+  </div>
+</body>
+</html>
+{{end}}

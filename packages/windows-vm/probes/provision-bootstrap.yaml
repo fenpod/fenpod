@@ -1,0 +1,36 @@
+task: fenpod.provision-bootstrap
+components:
+  bootstrap:
+    checks:
+    - name: UAC never notify for admins
+      type: registry_dwords
+      registry_key: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+      registry_values:
+        ConsentPromptBehaviorAdmin: 0
+        PromptOnSecureDesktop: 0
+    - name: VC++ x86
+      type: dll_exists
+      path: SysWOW64\vcruntime140.dll
+    - name: VC++ x64
+      type: dll_exists
+      path: System32\vcruntime140.dll
+    - name: 32-bit ACE
+      type: any_of
+      checks:
+      - type: registry_key_exists
+        registry_key: SOFTWARE\WOW6432Node\Classes\Microsoft.ACE.OLEDB.16.0
+      - type: registry_key_exists
+        registry_key: SOFTWARE\WOW6432Node\Classes\Microsoft.ACE.OLEDB.12.0
+      warning_only: true
+    - name: SetupComplete log
+      type: any_of
+      checks:
+      - type: log_tail_contains
+        paths:
+        - C:\Provisioning\fenpod\setupcomplete.log
+        - C:\ProgramData\fenpod\logs\setupcomplete.log
+        pattern: fenpod-setupcomplete ok
+    - name: Initial catalog plan log
+      type: catalog_plan_log
+      path: C:\ProgramData\fenpod\logs\install-catalog-plan-initial.log
+      warning_only: true

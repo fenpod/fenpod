@@ -1,0 +1,21 @@
+# Hard prerequisites before guest catalog apply. Does not require packages the
+# catalog is about to install (VC++, ACE, etc.). Full bootstrap checks remain in
+# provision-bootstrap.yaml for Check-GuestProvision after apply.
+task: fenpod.pre-apply-readiness
+components:
+  readiness:
+    checks:
+    - name: UAC never notify for admins
+      type: registry_dwords
+      registry_key: SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
+      registry_values:
+        ConsentPromptBehaviorAdmin: 0
+        PromptOnSecureDesktop: 0
+    - name: SetupComplete log
+      type: any_of
+      checks:
+      - type: log_tail_contains
+        paths:
+        - C:\Provisioning\fenpod\setupcomplete.log
+        - C:\ProgramData\fenpod\logs\setupcomplete.log
+        pattern: fenpod-setupcomplete ok

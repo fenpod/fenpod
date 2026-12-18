@@ -1,0 +1,63 @@
+{{define "dashboard"}}{{template "layout-head" .}}
+<meta http-equiv="refresh" content="2">
+<p class="page-sub">Agent <span class="text-slate-300">{{.Name}}</span> · build {{if and (eq .BuildTime "unknown") (eq .GitCommit "unknown")}}{{.Version}}{{else}}{{.Version}} ({{.GitCommit}} @ {{.BuildTime}}){{end}} · auto-refresh 2s</p>
+{{if .CurrentActivity.Progress}}
+<section class="card card-highlight mb-8">
+  <h2 class="section-title mt-0 mb-4">Deploy progress</h2>
+  <div class="progress-block">
+    <div class="progress-meta">
+      <span>Overall{{if .CurrentActivity.Progress.Phase}} · {{.CurrentActivity.Progress.Phase}}{{end}}</span>
+      <span>{{.CurrentActivity.Progress.OverallPct}}%</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" style="width:{{.CurrentActivity.Progress.OverallPct}}%"></div></div>
+  </div>
+  <div class="progress-block mt-4">
+    <div class="progress-meta">
+      <span>Current task{{if .CurrentActivity.Progress.TaskLabel}} · {{.CurrentActivity.Progress.TaskLabel}}{{end}}{{if eq .CurrentActivity.Progress.TaskStatus "waiting"}} <span class="badge badge-queued">waiting</span>{{end}}</span>
+      <span>{{.CurrentActivity.Progress.TaskPct}}%</span>
+    </div>
+    <div class="progress-track{{if eq .CurrentActivity.Progress.TaskStatus "waiting"}} progress-track-wait{{end}}"><div class="progress-fill{{if eq .CurrentActivity.Progress.TaskStatus "waiting"}} progress-fill-wait{{end}}" style="width:{{.CurrentActivity.Progress.TaskPct}}%"></div></div>
+    {{if .CurrentActivity.Progress.Message}}<p class="progress-msg">{{.CurrentActivity.Progress.Message}}</p>{{end}}
+  </div>
+</section>
+{{end}}
+{{if .CurrentActivity.TimingLabel}}<p class="progress-msg">{{.CurrentActivity.TimingLabel}}</p>{{end}}
+{{if .CurrentActivity.LogTail}}<p class="progress-msg">Installer: {{.CurrentActivity.LogTail}}</p>{{end}}
+<a href="/ui/catalog" class="card card-highlight mb-4 block no-underline hover:border-sky-400/50">
+  <p class="text-base font-semibold text-white">Catalog plans &amp; install status</p>
+  <p class="mt-1 text-sm text-slate-400">All planned packages with pending, running, succeeded, failed, or skipped.</p>
+</a>
+<a href="/ui/activity" class="card card-highlight mb-8 block no-underline hover:border-sky-400/50">
+  <p class="text-base font-semibold text-white">Live activity &amp; recent HTTP</p>
+  <p class="mt-1 text-sm text-slate-400">See what the agent is doing now, waiting on external processes, and recent API calls.</p>
+</a>
+<div class="card-grid">
+  <section class="card">
+    <h2 class="section-title">Runtime</h2>
+    <ul class="kv-list">
+      <li><strong>Profile</strong> {{.Profile}}</li>
+      <li><strong>Listen</strong> <code>{{.Listen}}</code></li>
+      <li><strong>Workdir</strong> <code>{{.Workdir}}</code></li>
+      <li><strong>Artifact HTTP</strong> <code>{{.ArtifactBase}}</code></li>
+      <li><strong>Progress POST</strong> <code>{{.ProgressURL}}</code></li>
+      <li><strong>Uptime</strong> {{.Uptime}} <span class="text-slate-500">(since {{.StartedAt.Format "2006-01-02 15:04:05 UTC"}})</span></li>
+      <li><strong>Ready</strong> {{if eq .Ready "true"}}<span class="badge badge-ok">true</span>{{else}}<span class="badge badge-neutral">false</span>{{end}}</li>
+      <li><strong>Setup phase</strong> {{.SetupPhase}}</li>
+      <li><strong>Handoff hint</strong> {{.HandoffHint}}</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h2 class="section-title">Build &amp; deploy</h2>
+    <ul class="kv-list">
+      <li><strong>Version</strong> {{.Version}}</li>
+      <li><strong>Git commit</strong> <code>{{.GitCommit}}</code></li>
+      <li><strong>Built at</strong> {{.BuildTime}}</li>
+      <li><strong>Deployed at</strong> {{if .Deploy.DeployedAt}}{{.Deploy.DeployedAt}}{{else}}<span class="text-slate-500">not recorded</span>{{end}}</li>
+      <li><strong>Upgraded at</strong> {{if .Deploy.UpgradedAt}}{{.Deploy.UpgradedAt}}{{else}}<span class="text-slate-500">never</span>{{end}}</li>
+      <li><strong>Previous version</strong> {{if .Deploy.PreviousVersion}}{{.Deploy.PreviousVersion}}{{else}}—{{end}}</li>
+      <li><strong>Binary SHA-256</strong> {{if .Deploy.BinarySHA256}}<code>{{.Deploy.BinarySHA256}}</code>{{else}}—{{end}}</li>
+    </ul>
+  </section>
+</div>
+<p class="link-row mt-8"><a href="/v1/info">JSON /v1/info</a><a href="/v1/logs">JSON /v1/logs</a><a href="/ui/provision">Provision markers</a></p>
+{{template "layout-foot" .}}{{end}}

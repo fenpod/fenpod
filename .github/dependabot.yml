@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: gomod
+    directory: /packages/fenpod
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: gomod
+    directory: /packages/fenpod-agent
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: gomod
+    directory: /packages/fenpod-core
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5

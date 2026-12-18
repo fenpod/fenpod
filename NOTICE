@@ -1,0 +1,22 @@
+Fenpod Community
+Copyright 2026 Inoyu
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes third-party software:
+
+- Tailwind CSS (https://tailwindcss.com), MIT License,
+  Copyright (c) Tailwind Labs, Inc.
+  Compiled stylesheet bundled at
+  packages/fenpod-agent/internal/agent/ui/static/app.css.
+
+Go module dependencies compiled into the Fenpod binaries keep their own
+licenses (see each module's go.mod and the module sources), including:
+chromedp/chromedp and chromedp/cdproto (MIT), pelletier/go-toml (MIT),
+santhosh-tekuri/jsonschema (Apache-2.0), gopkg.in/yaml.v3 (MIT and
+Apache-2.0), golang.org/x/sys and golang.org/x/text (BSD-3-Clause),
+go-json-experiment/json (BSD-3-Clause).
+
+Windows installation media, virtio-win drivers and other packages that
+Fenpod downloads at run time are not part of this distribution. They are
+fetched from their publishers and used under those publishers' terms.

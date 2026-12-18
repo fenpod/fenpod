@@ -1,0 +1,17 @@
+{{define "provision"}}{{template "layout-head" .}}
+<p class="page-sub">Provision markers under workdir and known Fenpod paths.</p>
+<div class="overflow-x-auto">
+<table class="data-table">
+  <thead><tr><th>Marker</th><th>Exists</th><th>Preview</th></tr></thead>
+  <tbody>
+  {{range .Markers}}
+  <tr>
+    <td><code>{{.Path}}</code></td>
+    <td>{{if .Exists}}<span class="badge badge-ok">yes</span>{{else}}<span class="badge badge-neutral">no</span>{{end}}</td>
+    <td><pre class="border-0 bg-transparent p-0">{{.Preview}}</pre></td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{template "layout-foot" .}}{{end}}

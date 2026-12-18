@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "manifest_sha256": "64_hex_chars_sha256_of_canonical_catalog_json",
+  "signatures": [
+    {
+      "key_id": "your-team-2026",
+      "algorithm": "ed25519",
+      "value": "base64_ed25519_signature_over_manifest_sha256_digest"
+    }
+  ]
+}

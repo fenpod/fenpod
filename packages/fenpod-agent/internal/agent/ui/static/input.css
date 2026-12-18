@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@source "../templates/**/*.html";
+@source "../../login_ui.html";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-fenpod-accent: #38bdf8;
+  --color-fenpod-accent-dim: #0ea5e9;
+}
+
+@layer base {
+  html {
+    @apply scroll-smooth;
+  }
+  body {
+    @apply min-h-screen bg-slate-950 text-slate-100 antialiased;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgb(14 165 233 / 0.15), transparent),
+      radial-gradient(ellipse 60% 40% at 100% 0%, rgb(99 102 241 / 0.08), transparent);
+  }
+  a {
+    @apply text-sky-400 transition-colors hover:text-sky-300;
+  }
+  code {
+    @apply rounded bg-slate-800/80 px-1.5 py-0.5 text-sm text-sky-200/90;
+  }
+  pre {
+    @apply overflow-x-auto rounded-lg border border-slate-800 bg-slate-900/90 p-4 text-sm leading-relaxed text-slate-300 whitespace-pre-wrap;
+  }
+}
+
+@layer components {
+  .shell { @apply mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6 lg:px-8; }
+  .topnav { @apply sticky top-0 z-20 -mx-4 mb-8 border-b border-slate-800/80 bg-slate-950/75 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8; }
+  .topnav-inner { @apply flex flex-wrap items-center gap-x-1 gap-y-2; }
+  .brand { @apply mr-4 flex items-center gap-2 font-semibold tracking-tight text-white; }
+  .brand-dot { @apply h-2 w-2 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.8)]; }
+  .nav-link { @apply rounded-lg px-3 py-1.5 text-sm font-medium text-slate-400 transition hover:bg-slate-800/80 hover:text-slate-100; }
+  .nav-link-active { @apply bg-slate-800 text-white ring-1 ring-slate-700; }
+  .nav-link-muted { @apply ml-auto text-slate-500 hover:text-slate-300; }
+  .page-title { @apply mb-2 text-3xl font-bold tracking-tight text-white; }
+  .page-sub { @apply mb-8 text-sm text-slate-400; }
+  .section-title { @apply mb-4 mt-10 text-lg font-semibold text-slate-200 first:mt-0; }
+  .card { @apply rounded-xl border border-slate-800/90 bg-slate-900/60 p-5 shadow-lg shadow-black/20 backdrop-blur-sm; }
+  .card-highlight { @apply border-sky-500/30 bg-gradient-to-br from-slate-900/90 to-slate-900/50 ring-1 ring-sky-500/20; }
+  .card-waiting { @apply border-amber-500/40 bg-amber-950/20 ring-1 ring-amber-500/30; }
+  .card-grid { @apply grid gap-4 sm:grid-cols-2; }
+  .kv-list { @apply space-y-2 text-sm; }
+  .kv-list li { @apply flex flex-wrap gap-x-2 border-b border-slate-800/60 py-2 last:border-0; }
+  .kv-list strong { @apply min-w-[9rem] shrink-0 text-slate-500; }
+  .data-table { @apply w-full overflow-hidden rounded-xl border border-slate-800 text-sm; }
+  .data-table thead { @apply bg-slate-900/90 text-left text-xs uppercase tracking-wide text-slate-500; }
+  .data-table th { @apply px-4 py-3 font-medium; }
+  .data-table td { @apply border-t border-slate-800/80 px-4 py-3 text-slate-300; }
+  .data-table tbody tr { @apply transition hover:bg-slate-800/40; }
+  .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset; }
+  .badge-running { @apply bg-sky-500/15 text-sky-300 ring-sky-500/30; }
+  .badge-queued { @apply bg-violet-500/15 text-violet-300 ring-violet-500/30; }
+  .badge-ok { @apply bg-emerald-500/15 text-emerald-300 ring-emerald-500/30; }
+  .badge-err { @apply bg-rose-500/15 text-rose-300 ring-rose-500/30; }
+  .badge-neutral { @apply bg-slate-700/50 text-slate-300 ring-slate-600/50; }
+  .badge-http-2xx { @apply bg-emerald-500/15 text-emerald-300 ring-emerald-500/30; }
+  .badge-http-4xx { @apply bg-amber-500/15 text-amber-300 ring-amber-500/30; }
+  .badge-http-5xx { @apply bg-rose-500/15 text-rose-300 ring-rose-500/30; }
+  .btn { @apply inline-flex items-center justify-center rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/50; }
+  .btn-ghost { @apply inline-flex items-center rounded-lg border border-slate-700 bg-slate-900/50 px-3 py-1.5 text-sm text-slate-300 transition hover:border-slate-600 hover:bg-slate-800; }
+  .alert-err { @apply rounded-lg border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-sm text-rose-200; }
+  .empty-state { @apply rounded-lg border border-dashed border-slate-700 bg-slate-900/30 px-4 py-8 text-center text-sm text-slate-500; }
+  .link-row { @apply flex flex-wrap gap-3 text-sm; }
+  .progress-block { @apply w-full; }
+  .progress-meta { @apply mb-1.5 flex items-center justify-between gap-2 text-sm text-slate-300; }
+  .progress-track { @apply h-2.5 w-full overflow-hidden rounded-full bg-slate-800 ring-1 ring-slate-700/80; }
+  .progress-track-wait { @apply ring-amber-500/40; }
+  .progress-fill { @apply h-full rounded-full bg-sky-500 transition-[width] duration-300; }
+  .progress-fill-wait { @apply bg-amber-500; }
+  .progress-msg { @apply mt-2 text-xs text-slate-400; }
+}

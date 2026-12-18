@@ -1,0 +1,13 @@
+{
+  "powershell.scriptAnalysis.enable": true,
+  "powershell.codeFormatting.preset": "OTBS",
+  "powershell.powerShellDefaultVersion": "PowerShell (pwsh)",
+  "[powershell]": {
+    "editor.tabSize": 4,
+    "files.encoding": "utf8bom"
+  },
+  "files.associations": {
+    "*.ps1": "powershell",
+    "*.psm1": "powershell"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "comment": "Project catalog sources (APT-style). Copy to <workspace>/catalog/sources.json or use fenpod catalog source add.",
+  "sources": [
+    {
+      "name": "team-tools",
+      "path": "team-catalog.json",
+      "enabled": true,
+      "priority": 50,
+      "comment": "Overrides fenpod-official on duplicate package ids (higher priority wins)"
+    },
+    {
+      "name": "corp-signed",
+      "url": "https://intranet.example.com/fenpod-catalog.json",
+      "signature_url": "https://intranet.example.com/fenpod-catalog.json.sig",
+      "require_signature": true,
+      "trusted_key_ids": ["corp-it-2026"],
+      "priority": 100,
+      "comment": "Signed internal catalog — add corp-it-2026 via: fenpod trust key add"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{{define "catalog"}}{{template "layout-head" .}}
+<meta http-equiv="refresh" content="5">
+<p class="page-sub">Resolved catalog plans on the guest and install status from logs + progress. JSON: <a href="/v1/catalog">/v1/catalog</a></p>
+{{range .CatalogPlans}}
+<section class="card mb-8">
+  <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+    <h2 class="section-title mb-0">{{.Name}}</h2>
+    {{if .Outcome}}<span class="badge {{statusBadge .Outcome}}">log: {{.Outcome}}</span>{{end}}
+  </div>
+  <p class="text-xs text-slate-500 mb-4"><code>{{.Path}}</code>{{if .Role}} · role {{.Role}}{{end}}</p>
+  <div class="overflow-x-auto">
+  <table class="data-table">
+    <thead><tr><th>#</th><th>Package</th><th>Provider</th><th>Winget ID</th><th>Status</th><th>Detail</th></tr></thead>
+    <tbody>
+    {{range .Steps}}
+    <tr>
+      <td>{{.Index}}</td>
+      <td><code>{{.PackageID}}</code></td>
+      <td>{{.Provider}}</td>
+      <td class="text-slate-500">{{if .WingetID}}<code>{{.WingetID}}</code>{{else}}—{{end}}</td>
+      <td><span class="badge {{catalogStepBadge .Status}}">{{.Status}}</span></td>
+      <td class="text-slate-500 text-xs">{{.Message}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="6" class="text-slate-500">No steps in this plan.</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{else}}
+<div class="empty-state">No catalog plan files found on the guest yet. Run <code>fenpod project state apply --guest</code> to deliver the plan.</div>
+{{end}}
+<p class="link-row mt-6"><a href="/ui/progress">Progress stream</a><a href="/ui/logs/view?id=catalog-plan">Catalog install log</a><a href="/ui/activity">Live activity</a></p>
+{{template "layout-foot" .}}{{end}}

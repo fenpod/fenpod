@@ -1,0 +1,370 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-06-30T13:45:00+00:00",
+  "comment": "Release catalog for Fenpod-supported Windows guests. Complements image-manifest.json (default/latest per id). Use fenpod image download with manifest microsoft_download overrides, or fenpod image local use for side-by-side iso-drop installs.",
+  "research": {
+    "methods": [
+      "Playwright scrape of #product-edition on Microsoft software-download pages (2026-06-30)",
+      "Playwright CDN + SHA-256 resolve for picker-visible editions",
+      "Cross-reference of product_edition_id values from public Microsoft download tooling (starkSV/windows-iso-downloader products.json, 2026-06)"
+    ],
+    "microsoft_picker_limitation": "As of 2026-06-30 the public Win11 x64 and ARM64 pages expose only ONE product edition each (3321 / 3324). Older product_edition_id values (3262, 3265, 3113, 3131) are documented but no longer appear in the picker dropdown; direct API resolution from this environment was Sentinel-blocked without a browser session. Keep older ISOs in iso-drop/ or use fenpod image local sync.",
+    "edition_in_iso_note": "Consumer Win11 ISOs are multi-edition (Home, Pro, Enterprise, …). Fenpod unattended install targets Pro via fenpod image resolve-index. Server eval ISOs include Standard/Datacenter — pick Standard with Desktop Experience for Sumex GUI + ACE workloads.",
+    "sources": [
+      "https://www.microsoft.com/en-us/software-download/windows11",
+      "https://www.microsoft.com/en-us/software-download/windows11arm64",
+      "https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2022",
+      "https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2025",
+      "https://github.com/starkSV/windows-iso-downloader/blob/main/frontend/public/data/products.json"
+    ]
+  },
+  "default_manifest_ids": {
+    "win11_client_amd64": "win11-client-x64",
+    "win11_client_arm64": "win11-client-arm64",
+    "windows_server_eval_amd64": "ws2022-eval-x64"
+  },
+  "families": {
+    "win11-client-x64": {
+      "description": "Windows 11 client multi-edition ISO (x64). Unattended → Pro.",
+      "guest_arch": "amd64",
+      "supported_host_arch": ["amd64"],
+      "source_page": "https://www.microsoft.com/en-us/software-download/windows11",
+      "releases": [
+        {
+          "rank": 1,
+          "release_key": "25h2-v2",
+          "release_label": "Windows 11 25H2 (Updated Oct 2025) — multi-edition x64",
+          "build_major": 26200,
+          "product_edition_id": 3321,
+          "availability": "microsoft_picker_current",
+          "expected_filename": "Win11_25H2_English_x64_v2.iso",
+          "verify_sha256": true,
+          "sha256": "768984706b909479417b2368438909440f2967ff05c6a9195ed2667254e465e3",
+          "sha256_locale": "English 64-bit",
+          "sha256_verified_at": "2026-06-30T13:35:30+00:00",
+          "manifest_image_id": "win11-client-x64",
+          "microsoft_download": {
+            "product_edition_id": 3321,
+            "referer": "https://www.microsoft.com/en-us/software-download/windows11",
+            "guest_arch": "amd64",
+            "locale": "en-US",
+            "language": "English (United States)",
+            "release_label": "25H2 v2 (26200.x)",
+            "build_major": 26200,
+            "hash_locale": "English 64-bit"
+          }
+        },
+        {
+          "rank": 2,
+          "release_key": "25h2",
+          "release_label": "Windows 11 25H2 (26200.6584) — multi-edition x64",
+          "build_major": 26200,
+          "product_edition_id": 3262,
+          "availability": "product_edition_id_documented_not_on_picker_2026-06",
+          "expected_filename_pattern": "Win11_25H2_English_x64.iso",
+          "verify_sha256": true,
+          "sha256_note": "Fetch live when downloading; pin after first verify.",
+          "manifest_image_id": "win11-client-x64",
+          "microsoft_download": {
+            "product_edition_id": 3262,
+            "referer": "https://www.microsoft.com/en-us/software-download/windows11",
+            "guest_arch": "amd64",
+            "locale": "en-US",
+            "language": "English (United States)",
+            "release_label": "25H2 (26200.x)",
+            "build_major": 26200,
+            "hash_locale": "English 64-bit"
+          }
+        },
+        {
+          "rank": 3,
+          "release_key": "24h2",
+          "release_label": "Windows 11 24H2 (26100.1742) — multi-edition x64",
+          "build_major": 26100,
+          "product_edition_id": 3113,
+          "availability": "product_edition_id_documented_not_on_picker_2026-06",
+          "expected_filename_pattern": "*26100*x64*.iso",
+          "verify_sha256": true,
+          "sha256_note": "Fetch live when downloading; pin after first verify.",
+          "manifest_image_id": "win11-client-x64",
+          "microsoft_download": {
+            "product_edition_id": 3113,
+            "referer": "https://www.microsoft.com/en-us/software-download/windows11",
+            "guest_arch": "amd64",
+            "locale": "en-US",
+            "language": "English (United States)",
+            "release_label": "24H2 (26100.x)",
+            "build_major": 26100,
+            "hash_locale": "English 64-bit"
+          }
+        }
+      ]
+    },
+    "win11-client-arm64": {
+      "description": "Windows 11 client multi-edition ISO (ARM64). Unattended → Pro. Primary Apple Silicon guest.",
+      "guest_arch": "arm64",
+      "supported_host_arch": ["arm64"],
+      "source_page": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+      "releases": [
+        {
+          "rank": 1,
+          "release_key": "26300-9457",
+          "release_label": "Windows 11 Client ARM64 26300.9457 — multi-edition",
+          "build_major": 26300,
+          "availability": "manual_microsoft_download_2026-11",
+          "expected_filename": "Windows11_Client_arm64_en-us_26300_9457.iso",
+          "content_length_bytes": 8528523264,
+          "verify_sha256": true,
+          "sha256": "8992f2d2cfd2fa647e579e9eb31fc21f34da8333c29b6170fde17d2ed6623e9c",
+          "sha256_verified_at": "2026-11-02T06:25:41+00:00",
+          "manifest_image_id": "win11-client-arm64",
+          "microsoft_download": {
+            "referer": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+            "guest_arch": "arm64",
+            "locale": "en-US",
+            "language": "English (United States)",
+            "release_label": "26300.9457 (client ARM64)",
+            "build_major": 26300
+          }
+        },
+        {
+          "rank": 2,
+          "release_key": "25h2-v2",
+          "release_label": "Windows 11 25H2 (Updated Oct 2025) — multi-edition ARM64",
+          "build_major": 26200,
+          "product_edition_id": 3324,
+          "availability": "superseded_local_pin_2026-11",
+          "expected_filename": "Win11_25H2_English_Arm64_v2.iso",
+          "content_length_bytes": 7994415104,
+          "verify_sha256": true,
+          "sha256": "638aa2c88e94385b00f4f178d071e3df0b7d9e335577a83bd533b7f2eb65adf0",
+          "sha256_locale": "English 64-bit",
+          "sha256_verified_at": "2026-06-30T13:35:40+00:00",
+          "manifest_image_id": "win11-client-arm64",
+          "microsoft_download": {
+            "product_edition_id": 3324,
+            "referer": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+            "guest_arch": "arm64",
+            "locale": "en-US",
+            "language": "English (United States)",
+            "release_label": "25H2 v2 (26200.x)",
+            "build_major": 26200,
+            "hash_locale": "English 64-bit"
+          }
+        },
+        {
+          "rank": 3,
+          "release_key": "25h2",
+          "release_label": "Windows 11 Arm64 25H2 (26200.6584) — multi-edition",
+          "build_major": 26200,
+          "product_edition_id": 3265,
+          "availability": "product_edition_id_documented_not_on_picker_2026-06",
+          "expected_filename_pattern": "Win11_25H2_English_Arm64.iso",
+          "verify_sha256": true,
+          "sha256_note": "Fetch live when downloading; pin after first verify.",
+          "manifest_image_id": "win11-client-arm64",
+          "microsoft_download": {
+            "product_edition_id": 3265,
+            "referer": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+            "guest_arch": "arm64",
+            "locale": "en-US",
+            "language": "English (United States)",
+            "release_label": "25H2 (26200.x)",
+            "build_major": 26200,
+            "hash_locale": "English 64-bit"
+          }
+        },
+        {
+          "rank": 4,
+          "release_key": "24h2",
+          "release_label": "Windows 11 Arm64 24H2 (26100.1742) — multi-edition",
+          "build_major": 26100,
+          "product_edition_id": 3131,
+          "availability": "product_edition_id_documented_not_on_picker_2026-06",
+          "expected_filename_pattern": "*26100*A64FRE*.iso",
+          "verify_sha256": true,
+          "sha256_note": "Local copy may exist in iso-drop from prior download.",
+          "manifest_image_id": "win11-client-arm64",
+          "microsoft_download": {
+            "product_edition_id": 3131,
+            "referer": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+            "guest_arch": "arm64",
+            "locale": "en-US",
+            "language": "English (United States)",
+            "release_label": "24H2 (26100.x)",
+            "build_major": 26100,
+            "hash_locale": "English 64-bit"
+          }
+        }
+      ]
+    },
+    "ws2022-eval-x64": {
+      "description": "Windows Server 2022 Evaluation (multi-edition ISO). amd64 hosts only. Sumex: Standard + Desktop Experience.",
+      "guest_arch": "amd64",
+      "supported_host_arch": ["amd64"],
+      "source_page": "https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2022",
+      "releases": [
+        {
+          "rank": 1,
+          "release_key": "eval-rtm",
+          "release_label": "Windows Server 2022 Evaluation (20348.x) — ISO",
+          "build_major": 20348,
+          "availability": "eval_center_fwlink",
+          "kind": "iso",
+          "url": "https://go.microsoft.com/fwlink/p/?LinkID=2195280&clcid=0x409&culture=en-us&country=US",
+          "filename": "SERVER_EVAL_x64FRE_en-us.iso",
+          "verify_sha256": false,
+          "content_length_bytes": 5044094976,
+          "manifest_image_id": "ws2022-eval-x64",
+          "installation_note": "Eval expires 180 days; activate online within 10 days."
+        }
+      ],
+      "historical_note": "Microsoft does not expose three Server 2022 eval ISO builds on a public picker. Older eval media is not re-downloadable from Eval Center once replaced."
+    },
+    "ws2025-eval-x64": {
+      "description": "Windows Server 2025 Evaluation (26100.x RTM). Registration required on Eval Center.",
+      "guest_arch": "amd64",
+      "supported_host_arch": ["amd64"],
+      "source_page": "https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2025",
+      "status": "in_default_manifest",
+      "releases": [
+        {
+          "rank": 1,
+          "release_key": "eval-rtm",
+          "release_label": "Windows Server 2025 Evaluation (26100.x) — 64-bit ISO",
+          "build_major": 26100,
+          "availability": "eval_center_fwlink",
+          "kind": "iso",
+          "url": "https://go.microsoft.com/fwlink/?linkid=2293312&clcid=0x409&culture=en-us&country=us",
+          "filename": "26100.1742.240906-0331.ge_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso",
+          "verify_sha256": false,
+          "content_length_bytes": 6014152704,
+          "manifest_image_id": "ws2025-eval-x64",
+          "installation_note": "Same eval rules as 2022. Pin sha256 after first verify if desired."
+        }
+      ]
+    }
+  },
+  "optional_legacy": {
+    "win10-client-x64": {
+      "description": "Windows 10 22H2 multi-edition (EOL). Not a default Fenpod guest; documented for completeness.",
+      "source_page": "https://www.microsoft.com/en-us/software-download/windows10ISO",
+      "releases": [
+        {
+          "rank": 1,
+          "release_label": "Windows 10 22H2 v1 (19045.x)",
+          "build_major": 19045,
+          "product_edition_id": 2618,
+          "guest_arch": "amd64"
+        }
+      ]
+    }
+  },
+  "images_flat": [
+    {
+      "id": "win11-client-x64-25h2-v2",
+      "parent_id": "win11-client-x64",
+      "rank": 1,
+      "kind": "iso",
+      "url": "https://www.microsoft.com/en-us/software-download/windows11",
+      "filename": "Win11_25H2_English_x64_v2.iso",
+      "verify_sha256": true,
+      "sha256": "768984706b909479417b2368438909440f2967ff05c6a9195ed2667254e465e3",
+      "microsoft_download": {
+        "product_edition_id": 3321,
+        "referer": "https://www.microsoft.com/en-us/software-download/windows11",
+        "guest_arch": "amd64",
+        "release_label": "25H2 v2 (26200.x)",
+        "build_major": 26200
+      }
+    },
+    {
+      "id": "win11-client-x64-25h2",
+      "parent_id": "win11-client-x64",
+      "rank": 2,
+      "kind": "iso",
+      "url": "https://www.microsoft.com/en-us/software-download/windows11",
+      "filename": "Win11_25H2_English_x64.iso",
+      "verify_sha256": true,
+      "microsoft_download": {
+        "product_edition_id": 3262,
+        "referer": "https://www.microsoft.com/en-us/software-download/windows11",
+        "guest_arch": "amd64",
+        "release_label": "25H2 (26200.x)",
+        "build_major": 26200
+      }
+    },
+    {
+      "id": "win11-client-x64-24h2",
+      "parent_id": "win11-client-x64",
+      "rank": 3,
+      "kind": "iso",
+      "url": "https://www.microsoft.com/en-us/software-download/windows11",
+      "filename": "win11-x64-24h2-multi-edition.iso",
+      "verify_sha256": true,
+      "microsoft_download": {
+        "product_edition_id": 3113,
+        "referer": "https://www.microsoft.com/en-us/software-download/windows11",
+        "guest_arch": "amd64",
+        "release_label": "24H2 (26100.x)",
+        "build_major": 26100
+      }
+    },
+    {
+      "id": "win11-client-arm64-25h2-v2",
+      "parent_id": "win11-client-arm64",
+      "rank": 1,
+      "kind": "iso",
+      "url": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+      "filename": "Win11_25H2_English_Arm64_v2.iso",
+      "verify_sha256": true,
+      "sha256": "638aa2c88e94385b00f4f178d071e3df0b7d9e335577a83bd533b7f2eb65adf0",
+      "content_length_bytes": 7994415104,
+      "microsoft_download": {
+        "product_edition_id": 3324,
+        "referer": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+        "guest_arch": "arm64",
+        "release_label": "25H2 v2 (26200.x)",
+        "build_major": 26200
+      }
+    },
+    {
+      "id": "win11-client-arm64-25h2",
+      "parent_id": "win11-client-arm64",
+      "rank": 2,
+      "kind": "iso",
+      "url": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+      "filename": "Win11_25H2_English_Arm64.iso",
+      "verify_sha256": true,
+      "microsoft_download": {
+        "product_edition_id": 3265,
+        "referer": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+        "guest_arch": "arm64",
+        "release_label": "25H2 (26200.x)",
+        "build_major": 26200
+      }
+    },
+    {
+      "id": "win11-client-arm64-24h2",
+      "parent_id": "win11-client-arm64",
+      "rank": 3,
+      "kind": "iso",
+      "url": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+      "filename": "win11-arm64-24h2-multi-edition.iso",
+      "verify_sha256": true,
+      "microsoft_download": {
+        "product_edition_id": 3131,
+        "referer": "https://www.microsoft.com/en-us/software-download/windows11arm64",
+        "guest_arch": "arm64",
+        "release_label": "24H2 (26100.x)",
+        "build_major": 26100
+      }
+    }
+  ],
+  "usage": {
+    "refresh_scrape": "fenpod image research-releases --resolve -o research.json  # review, then merge by hand",
+    "download_latest": "fenpod image download win11-client-arm64 --local-manifest --no-interactive",
+    "download_older_release": "Temporarily set image-manifest.json microsoft_download.product_edition_id to 3131 (24H2 ARM64) or use existing iso-drop + fenpod image local use",
+    "side_by_side": "fenpod image local list · fenpod image local use <id> --file <filename>"
+  }
+}

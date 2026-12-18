@@ -1,0 +1,69 @@
+# Generic fallback install-state plan (used when a project has no probes/install-state.yaml).
+task: fenpod.install-state
+components:
+  iis:
+    checks:
+    - name: IIS optional features
+      type: optional_features
+      features:
+      - IIS-WebServerRole
+      - IIS-WebServer
+      - IIS-CommonHttpFeatures
+      - IIS-HttpErrors
+      - IIS-ApplicationDevelopment
+      - IIS-ASPNET45
+      - IIS-NetFxExtensibility45
+      - IIS-ISAPIExtensions
+      - IIS-ISAPIFilter
+      - IIS-StaticContent
+      - IIS-DefaultDocument
+      - IIS-HttpLogging
+      - IIS-RequestFiltering
+      - IIS-Performance
+      - IIS-WebServerManagementTools
+      - IIS-ManagementScriptingTools
+      - IIS-ManagementConsole
+    - name: W3SVC service
+      type: service
+      service_name: W3SVC
+      service_state: RUNNING
+    - name: WebAdministration module
+      type: powershell_module
+      module: WebAdministration
+    - name: appcmd.exe
+      type: executable
+      executable: C:\Windows\System32\inetsrv\appcmd.exe
+      args:
+      - list
+      - site
+      warning_only: true
+  reboot:
+    checks:
+    - name: Pending reboot registry
+      type: pending_reboot
+    - name: System uptime
+      type: uptime_sec
+      min_uptime_sec: 180
+      warning_only: true
+  wu:
+    ok_rule: any
+    checks:
+    - name: WU defer stamp
+      type: file_stamp
+      path: C:\ProgramData\fenpod\wu-deferred-dev.stamp
+      warning_only: true
+    - name: AUOptions registry
+      type: registry_dwords
+      registry_key: SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
+      registry_values:
+        AUOptions: 1
+      warning_only: true
+  agent:
+    checks:
+    - name: FenpodAgent service (FenpodAgent)
+      type: service
+      service_name: FenpodAgent
+      service_state: RUNNING
+    - name: Agent binary
+      type: file_exists
+      path: C:\Program Files\Fenpod Agent\fenpod-agent.exe
