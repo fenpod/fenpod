@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/installerlog"
+	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/proctree"
 	"golang.org/x/sys/windows"
 )
 
@@ -38,8 +39,9 @@ func Run(ctx context.Context, exe string, args []string) (int, error) {
 	if err := enableLaunchPrivileges(); err != nil {
 		return 1, fmt.Errorf("%w: %v", ErrLaunch, err)
 	}
-	procToken, err := windows.OpenCurrentProcessToken()
-	if err != nil {
+	// DuplicateTokenEx needs TOKEN_DUPLICATE on the source handle.
+	var procToken windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY, &procToken); err != nil {
 		return 1, fmt.Errorf("%w: open process token: %v", ErrLaunch, err)
 	}
 	defer procToken.Close()
@@ -74,7 +76,7 @@ func Run(ctx context.Context, exe string, args []string) (int, error) {
 	si.Cb = uint32(unsafe.Sizeof(si))
 	var pi windows.ProcessInformation
 	flags := uint32(windows.CREATE_UNICODE_ENVIRONMENT | windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_BREAKAWAY_FROM_JOB)
-	err = createProcess(userToken, exe, args, flags, env, workDir, &si, &pi)
+	err := createProcess(userToken, exe, args, flags, env, workDir, &si, &pi)
 	if err != nil {
 		// A service job that forbids breakaway still accepts the process in-job.
 		flags &^= windows.CREATE_BREAKAWAY_FROM_JOB
@@ -88,7 +90,7 @@ func Run(ctx context.Context, exe string, args []string) (int, error) {
 	watchCtx, stopWatch := context.WithCancel(ctx)
 	defer stopWatch()
 	installerlog.Watch(watchCtx)
-	return waitProcess(ctx, pi.Process)
+	return waitProcess(ctx, pi.Process, pi.ProcessId)
 }
 
 func createProcess(token windows.Token, exe string, args []string, flags uint32, env *uint16, workDir *uint16, si *windows.StartupInfo, pi *windows.ProcessInformation) error {
@@ -99,10 +101,13 @@ func createProcess(token windows.Token, exe string, args []string, flags uint32,
 	return windows.CreateProcessAsUser(token, nil, &cmd[0], nil, nil, false, flags, env, workDir, si, pi)
 }
 
-func waitProcess(ctx context.Context, process windows.Handle) (int, error) {
+// waitProcess waits for process. When ctx is cancelled it ends the process and
+// everything it started (pid), so a timed-out installer leaves nothing behind.
+func waitProcess(ctx context.Context, process windows.Handle, pid uint32) (int, error) {
 	notedSessionEnd := false
 	for {
 		if err := ctx.Err(); err != nil {
+			_ = proctree.Kill(int(pid))
 			_ = windows.TerminateProcess(process, 1)
 			_, _ = windows.WaitForSingleObject(process, 5000)
 			return 1, err
@@ -129,8 +134,10 @@ func waitProcess(ctx context.Context, process windows.Handle) (int, error) {
 }
 
 func enableLaunchPrivileges() error {
-	token, err := windows.OpenCurrentProcessToken()
-	if err != nil {
+	// Enabling a privilege needs TOKEN_ADJUST_PRIVILEGES; a query-only handle is
+	// refused with "Access is denied".
+	var token windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &token); err != nil {
 		return err
 	}
 	defer token.Close()

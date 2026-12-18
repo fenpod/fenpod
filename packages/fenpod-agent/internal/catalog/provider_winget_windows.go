@@ -66,11 +66,10 @@ func wingetInstall(ctx context.Context, install InstallSpec, log func(string), p
 	log(wingetExe + " " + strings.Join(args, " "))
 	code, err := runCmd(ctx, wingetExe, args...)
 	if !IsSuccess(code) && uint32(code) == WingetNoApplicableInstaller && wingetArgsHasScope(args) {
-		retryArgs := wingetArgsWithoutScope(args)
-		log(fmt.Sprintf("winget: exit 0x%x for %s with --scope machine — retry without scope", WingetNoApplicableInstaller, pkg))
-		progress("running", "winget retry "+pkg+" (no machine-scope installer)")
-		log(wingetExe + " " + strings.Join(retryArgs, " "))
-		code, err = runCmd(ctx, wingetExe, retryArgs...)
+		// Every installer of this package is per-user. It has to run as the person
+		// who will use it, not as the service account.
+		log(fmt.Sprintf("winget: exit 0x%x for %s with --scope machine: the package only has a per-user installer", WingetNoApplicableInstaller, pkg))
+		code, err = wingetInstallPerUser(ctx, pkg, wingetArgsWithoutScope(args), log, progress)
 	}
 	if !IsSuccess(code) {
 		if uint32(code) == WingetPinnedCertMismatch {

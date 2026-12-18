@@ -7,12 +7,17 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	corecatalog "github.com/fenpod/fenpod/packages/fenpod-core/catalog"
 )
 
 // DefaultInstallerTimeoutSec bounds hung vendor installers (e.g. ACE AccessDatabaseEngine)
-// when install.timeout_seconds is omitted. Long winget/choco/scoop installs stay unbounded
-// at the step level (host WaitJob still applies).
-const DefaultInstallerTimeoutSec = 1200
+// when install.timeout_seconds is omitted.
+const DefaultInstallerTimeoutSec = corecatalog.DefaultInstallerTimeoutSec
+
+// DefaultPackageManagerTimeoutSec bounds one winget, choco or scoop package when
+// install.timeout_seconds is omitted.
+const DefaultPackageManagerTimeoutSec = corecatalog.DefaultPackageManagerTimeoutSec
 
 func intFromInstall(in InstallSpec, key string, def int) int {
 	v, ok := in[key]
@@ -47,24 +52,17 @@ func intFromInstall(in InstallSpec, key string, def int) int {
 	}
 }
 
-func providerUsesInstallerTimeout(provider string) bool {
-	switch provider {
-	case "exe", "msi", "zip", "portable_zip":
-		return true
-	default:
-		return false
-	}
-}
-
-// withInstallTimeout returns a child context that cancels hung installer processes.
-// Explicit install.timeout_seconds always applies; otherwise exe/msi/zip get a default.
+// withInstallTimeout returns a child context that cancels a hung install step.
+// Explicit install.timeout_seconds always applies; otherwise the provider default
+// does (see fenpod-core/catalog.DefaultStepTimeoutSec). sec is 0 when the step has
+// no limit.
 func withInstallTimeout(ctx context.Context, provider string, install InstallSpec) (context.Context, context.CancelFunc, int) {
 	sec := intFromInstall(install, "timeout_seconds", 0)
 	if sec <= 0 {
-		if !providerUsesInstallerTimeout(provider) {
-			return ctx, func() {}, 0
-		}
-		sec = DefaultInstallerTimeoutSec
+		sec = corecatalog.DefaultStepTimeoutSec(provider)
+	}
+	if sec <= 0 {
+		return ctx, func() {}, 0
 	}
 	stepCtx, cancel := context.WithTimeout(ctx, time.Duration(sec)*time.Second)
 	return stepCtx, cancel, sec

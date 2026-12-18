@@ -16,6 +16,13 @@ var ErrNoConsole = errors.New("no interactive console session")
 // to a session-0 launch.
 var ErrLaunch = errors.New("console launch failed")
 
+// User is the account signed in at the console.
+type User struct {
+	Name       string // account name, without the domain
+	Domain     string
+	ProfileDir string // for example C:\Users\dev
+}
+
 func formatExit(code uint32) string {
 	return fmt.Sprintf("exit status %d (0x%08X)", code, code)
 }

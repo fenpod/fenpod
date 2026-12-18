@@ -25,7 +25,7 @@ func RunProviderStep(ctx context.Context, step Step, pctx ProviderContext) (Step
 	result, err := runProviderStepPlatform(stepCtx, step.Provider, install, step.ArtifactPath, pctx)
 	if err != nil {
 		if errors.Is(stepCtx.Err(), context.DeadlineExceeded) {
-			return result, fmt.Errorf("installer timed out after %ds for %s (%s): %w", timeoutSec, step.PackageID, step.Provider, err)
+			return result, fmt.Errorf("installer timed out after %ds for %s (%s) and was stopped; if the package needs longer, set timeout_seconds on it: %w", timeoutSec, step.PackageID, step.Provider, err)
 		}
 		return result, err
 	}

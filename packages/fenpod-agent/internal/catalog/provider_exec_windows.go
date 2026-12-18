@@ -28,16 +28,10 @@ func runCmd(ctx context.Context, name string, args ...string) (int, error) {
 	defer stopWatch()
 	installerlog.Watch(watchCtx)
 	cmd := exec.CommandContext(ctx, name, args...)
+	killTreeOnCancel(cmd)
 	cmd.Stdout = installerlog.Stream(os.Stdout)
 	cmd.Stderr = installerlog.Stream(os.Stderr)
-	err := cmd.Run()
-	if err == nil {
-		return 0, nil
-	}
-	if ee, ok := err.(*exec.ExitError); ok {
-		return ee.ExitCode(), err
-	}
-	return 1, err
+	return exitFromRun(cmd, cmd.Run())
 }
 
 // runInstaller starts a vendor installer with an explicit command line (see
@@ -51,16 +45,10 @@ func runInstaller(ctx context.Context, exePath string, args ...string) (int, err
 	installerlog.Watch(watchCtx)
 	cmd := exec.CommandContext(ctx, exePath)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: line}
+	killTreeOnCancel(cmd)
 	cmd.Stdout = installerlog.Stream(os.Stdout)
 	cmd.Stderr = installerlog.Stream(os.Stderr)
-	err := cmd.Run()
-	if err == nil {
-		return 0, nil
-	}
-	if ee, ok := err.(*exec.ExitError); ok {
-		return ee.ExitCode(), err
-	}
-	return 1, err
+	return exitFromRun(cmd, cmd.Run())
 }
 
 func downloadFile(ctx context.Context, url, dest string) error {
@@ -95,15 +83,11 @@ func runCmdCombined(ctx context.Context, name string, args ...string) (int, stri
 	observability.Default().SetWaitingOn(name + " " + strings.Join(args, " "))
 	defer observability.Default().ClearWaitingOn()
 	cmd := exec.CommandContext(ctx, name, args...)
-	out, err := cmd.CombinedOutput()
+	killTreeOnCancel(cmd)
+	out, runErr := cmd.CombinedOutput()
 	combined := strings.TrimSpace(string(out))
-	if err == nil {
-		return 0, combined, nil
-	}
-	if ee, ok := err.(*exec.ExitError); ok {
-		return ee.ExitCode(), combined, err
-	}
-	return 1, combined, err
+	code, err := exitFromRun(cmd, runErr)
+	return code, combined, err
 }
 
 func runPowerShellCapture(ctx context.Context, script string) (int, string, error) {
