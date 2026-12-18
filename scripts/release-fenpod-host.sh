@@ -14,7 +14,10 @@ fi
 BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 GIT_COMMIT="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 # Optional: FENPOD_PRO_INFO_URL (Pro gate link), FENPOD_EXTRA_LDFLAGS (overlay build values).
-LDFLAGS="-s -w ${FENPOD_PRO_INFO_URL:+-X main.ProInfoURL=$FENPOD_PRO_INFO_URL} ${FENPOD_EXTRA_LDFLAGS:-}"
+# FENPOD_VERSION (e.g. 0.1.0 or v0.1.0) is injected into `fenpod version` via main.version.
+VERSION="${FENPOD_VERSION:-}"
+VERSION="${VERSION#v}"
+LDFLAGS="-s -w ${VERSION:+-X main.version=$VERSION} ${FENPOD_PRO_INFO_URL:+-X main.ProInfoURL=$FENPOD_PRO_INFO_URL} ${FENPOD_EXTRA_LDFLAGS:-}"
 
 targets=(
   "darwin arm64"

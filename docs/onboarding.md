@@ -166,7 +166,7 @@ These terms appear in later steps and in **`fenpod manual`**.
 
 | Term | Meaning |
 |------|---------|
-| **Harness** | This monorepo checkout (`packages/fenpod` Go CLI, guest assets in `packages/windows-vm/`, `examples/`, `projects/`). Outside a checkout, point the binary at one with `FENPOD_HARNESS_ROOT`. |
+| **Harness** | This monorepo checkout (`packages/fenpod` Go CLI, guest assets in `packages/windows-vm/`, `examples/`, `projects/`). A release install (`install.sh --release` or the curl one-liner) ships the same guest assets in `~/.fenpod/runtime/current`, so no clone is needed; developers can point the binary at a checkout with `FENPOD_HARNESS_ROOT`. |
 | **Workspace** | Your application tree. Often the **same directory** as the harness when you work in-repo; can be **separate** with **`fenpod.toml`** + dual shares. |
 | **`fenpod.toml`** | Project file at the **workspace root**: harness path, workspace path, VM name, deploy steps. **Not** the same as JSON validator-state files. |
 | **`automate`** | Legacy one-shot pipeline: ISO → VM → optional profile-specific steps. **Prefer** `fenpod project up --project … --apply-guest` when using `state/target.yaml`. |
@@ -261,7 +261,9 @@ After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for 
 
 2. **Run the installer** (pick one):
    ```bash
-   # Remote (GitHub Release binary, else shallow clone + Go build; host tools when missing)
+   # Remote: GitHub Release binary + runtime bundle (guest assets, Windows agent) in
+   # ~/.fenpod/runtime/current - no clone needed; else shallow clone + Go build
+   # Pin a version with FENPOD_RELEASE_TAG=v0.1.0; force the release with: bash -s -- --release
    curl -fsSL https://raw.githubusercontent.com/fenpod/fenpod/main/install.sh | bash
 
    # From an existing clone

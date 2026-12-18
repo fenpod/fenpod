@@ -57,7 +57,8 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/watchsetup"
 )
 
-const version = "0.1.0"
+// version is overridden at release time: -ldflags "-X main.version=<tag without v>".
+var version = "0.1.0"
 
 // vmTarget holds optional --vm-name / --project for CLI VM resolution.
 type vmTarget struct {
