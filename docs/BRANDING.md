@@ -43,8 +43,8 @@ Editions: **Fenpod Community** (open source) and **Fenpod Pro**. Website: <https
 | Guest agent (Go) | `packages/fenpod-agent` | `fenpod-agent.exe` (guest) | Structured tasks on NAT `:18080` |
 | Shared Go module | `packages/fenpod-core` | _(library)_ | Catalog, protocol, license, progress |
 | Guest assets | `packages/windows-vm` | _(data)_ | ISO drop, cache, image manifest, catalog, guest scripts, probes |
-| Example workload: Sumex helpers (Pro) | `packages/sumex-ref-env` | **`fenpod sumex-staging write\|verify`** | Download/install **scripts** and staging manifest — **never ships Sumex `.exe`** |
-| Example workload: TARDOC spec & checks (Pro) | `packages/tardoc-engine` | **`fenpod tardoc-validate`** | Official spec, offline + live checks and parity vs Sumex REST (when you run validators locally) |
+| Example workload: Sumex helpers (Pro) | `packages/sumex-ref-env` (stub README here; the package is in the Pro overlay) | **`fenpod sumex-staging write\|verify`** (Pro) | Download/install **scripts** and staging manifest — **never ships Sumex `.exe`** |
+| Example workload: TARDOC spec & checks (Pro) | `packages/tardoc-engine` (stub README here; the package is in the Pro overlay) | **`fenpod tardoc-validate`** (Pro) | Official spec, offline + live checks and parity vs Sumex REST (when you run validators locally) |
 
 The former Python package tree `packages/fenpod-orchestrator/` was removed on 2026-11-17; prefer **Fenpod** / **`fenpod`** in user-facing text.
 
@@ -59,15 +59,15 @@ The former Python package tree `packages/fenpod-orchestrator/` was removed on 20
 
 ## Distribution (releases)
 
-Nothing is published to PyPI any more (the former Python host, `sumex-ref-env`, and `tardoc-engine` distributions are retired).
+Nothing is published to PyPI: the Python host and the `sumex-ref-env` / `tardoc-engine` Python distributions were removed before the first public release.
 
 | Artifact | What is published | What is **not** published |
 |----------|-------------------|---------------------------|
-| **`fenpod-<os>-<arch>` (GitHub Release, Community)** | **`fenpod`** Go binary with bundled schema/signing metadata, `SHA256SUMS` | QEMU, Windows ISO, Sumex validator `.exe` |
+| **`fenpod-<os>-<arch>` (GitHub Release, Community)** | **`fenpod`** Go binary with bundled schema/signing metadata, the runtime bundle `fenpod-runtime-<version>.tar.gz` (guest assets and guest agent), `SHA256SUMS` | QEMU, Windows ISO, Sumex validator `.exe` |
 | **`fenpod-pro-<os>-<arch>` (releases of `fenpod/fenpod-pro-dist`)** | Pro-capable binary incl. Sumex/TARDOC helpers (`fenpod sumex-staging`, `fenpod tardoc-validate`) | Any Sumex installer binaries, tariff DB files |
 | **Git / GitHub Releases** | Source, docs; the catalog JSON is served from <https://fenpod.com> | `bin/sumex-staging/*.exe`, `bin/*_silent_install/` (gitignored) |
 
-Sumex/TARDOC is an **example workload** driven via **Fenpod projects** [`projects/sumex-tardoc-reference`](../projects/sumex-tardoc-reference/) and [`projects/tardoc-engine`](../projects/tardoc-engine/). Supporting code lives in `packages/sumex-ref-env` and `packages/tardoc-engine` on the harness share — **not** standalone products.
+Sumex/TARDOC is an **example workload of Fenpod Pro**, driven via the Fenpod projects `projects/sumex-tardoc-reference` and `projects/tardoc-engine`. Those projects and their supporting packages (`packages/sumex-ref-env`, `packages/tardoc-engine`) live in the private Pro overlay; this repository only has stub READMEs for them — **not** standalone products.
 
 ## CLI presentation
 
@@ -80,7 +80,7 @@ Sumex/TARDOC is an **example workload** driven via **Fenpod projects** [`project
 Use the **`fenpod-`** prefix for host-owned HTTP clients (a User-Agent token, not a package name):
 
 - Pro host mirror: `fenpod-host-mirror/1.0` (`packages/fenpod/pro/hostmirror`).
-- Sumex download: `fenpod-sumex-tools/1.0` (`validators.manifest.json`).
+- Sumex download (Pro pack): `fenpod-sumex-tools/1.0` (`validators.manifest.json`).
 
 ## Paths & placeholders in documentation
 

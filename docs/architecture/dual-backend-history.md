@@ -15,13 +15,12 @@ flowchart TB
 
   GUEST --> AGENT["Agent HTTP<br/>18080 to 8080"]
   HYP --> QEMU["QEMU<br/>runtime.hypervisor: qemu"]
-  HYP --> UTM["UTM optional GUI<br/>not required for automation"]
 ```
 
 | Concept | What varies | Current default |
 |---------|-------------|-----------------|
 | **Guest exec backend** | How the host runs commands on the guest | **Agent HTTP only** (`:18080→8080`). WinRM removed. |
-| **Hypervisor** | How the VM is launched | QEMU (`runtime.hypervisor: qemu`); UTM is optional GUI — see [UTM.md](../../packages/windows-vm/UTM.md) |
+| **Hypervisor** | How the VM is launched | QEMU (`runtime.hypervisor: qemu`), the only hypervisor |
 
 **Agent vs PowerShell** (script retention, §18.2 gate): [docs/architecture/agent-ps-migration.md](../../docs/architecture/agent-ps-migration.md).
 
@@ -88,7 +87,6 @@ Fenpod targets **QEMU** for macOS and Linux (`runtime.hypervisor: qemu`).
 
 - **Details:** [docs/qemu.md](../qemu.md) — env vars, clean reinstall, install handoff.
 - **E2E:** [docs/e2e-local.md](../../docs/e2e-local.md) — Tier 3 scratch install via `./scripts/e2e-qemu-local.sh` / `e2e-agent-qemu-local.sh`.
-- **Optional GUI:** [UTM.md](../../packages/windows-vm/UTM.md) — Apple Silicon QEMU front-end; not required for automation.
 
 ---
 

@@ -167,10 +167,10 @@ install:
   - windows-terminal:latest
 ```
 
-**Example workload with project overlay** — public `dependencies:` first, then project bundle:
+**Example workload with project overlay** — public `dependencies:` first, then project bundle. This is the Sumex/TARDOC example, a **Fenpod Pro** pack (the project directory is a stub README in the Community repository):
 
 ```yaml
-# projects/sumex-tardoc-reference/state/target.yaml
+# projects/sumex-tardoc-reference/state/target.yaml (Fenpod Pro pack)
 dependencies:
   - vc-redist-x86:latest
   - vc-redist-x64:latest
@@ -179,11 +179,11 @@ install:
   - bundle:sumex-tardoc-workload   # from catalog.merge.json (guest_script + guest_url_catalog)
 ```
 
-Full files: [`windows-app-testing.yaml`](https://github.com/fenpod/fenpod/blob/main/examples/state/windows-app-testing.yaml), [`dev-minimal`](https://github.com/fenpod/fenpod/tree/main/projects/dev-minimal), [`sumex-tardoc-reference`](https://github.com/fenpod/fenpod/tree/main/projects/sumex-tardoc-reference).
+Full files: [`windows-app-testing.yaml`](https://github.com/fenpod/fenpod/blob/main/examples/state/windows-app-testing.yaml), [`dev-minimal`](https://github.com/fenpod/fenpod/tree/main/projects/dev-minimal).
 
 ### Project catalog overlay (`catalog.merge.json`)
 
-Teams add packages and bundles beside the public catalog (merged by priority). Example from the Sumex reference project:
+Teams add packages and bundles beside the public catalog (merged by priority). Example from the Sumex reference project (Fenpod Pro pack):
 
 ```json
 {
@@ -247,9 +247,9 @@ For licensed or dynamic URLs, declare a manifest validated against `guest-url-ca
 Validate and apply:
 
 ```bash
-fenpod catalog validate-url-manifest projects/sumex-tardoc-reference/manifest/guest-downloads.url-catalog.json
-fenpod project state plan projects/sumex-tardoc-reference/state/target.yaml
-fenpod project up --project projects/sumex-tardoc-reference --apply-guest
+fenpod catalog validate-url-manifest projects/my-app/manifest/guest-downloads.url-catalog.json
+fenpod project state plan projects/my-app/state/target.yaml
+fenpod project up --project projects/my-app --apply-guest
 ```
 
 ### Example-only catalog (`fenpod-catalog.example.json`)
@@ -267,21 +267,21 @@ fenpod catalog source add local ./catalog/local.json --project --priority 50
 
 Describe the VM stack in **`state/target.yaml`** (pointed to by `fenpod.toml`).
 
-- **`dependencies:`** — catalog specs applied **first** (e.g. `vc-redist-x86:latest`, `ace-32:latest`, or `bundle:sumex-prerequisites` from the public catalog).
+- **`dependencies:`** — catalog specs applied **first** (e.g. `vc-redist-x86:latest`, `ace-32:latest`, or `bundle:vc-ace-prerequisites` from the public catalog).
 - **`install:`** — workload specs (winget, project `guest_script`, **`guest_url_catalog`**, project-local bundles).
 
 **`guest_url_catalog`** (project catalog overlay): declarative JSON manifest of URLs to download inside the guest, with optional `silent_args` for unattended exe/msi/zip install. Validate a manifest before apply:
 
 ```bash
-fenpod catalog validate-url-manifest projects/sumex-tardoc-reference/manifest/guest-downloads.url-catalog.json
+fenpod catalog validate-url-manifest projects/my-app/manifest/guest-downloads.url-catalog.json
 ```
 
-Schema: `packages/fenpod/share/schema/guest-url-catalog-v1.schema.json`. Example: [`projects/sumex-tardoc-reference/manifest/guest-downloads.url-catalog.json`](../projects/sumex-tardoc-reference/manifest/guest-downloads.url-catalog.json).
+Schema: `packages/fenpod/share/schema/guest-url-catalog-v1.schema.json`. A complete manifest ships with the Sumex example of Fenpod Pro (`projects/sumex-tardoc-reference/manifest/guest-downloads.url-catalog.json` in the Pro pack; not in the Community repository).
 
 ```bash
 fenpod project state init
 fenpod project state add win11pro
-fenpod project state add bundle:sumex-prerequisites   # example workload: VC++/ACE only (not Sumex validators)
+fenpod project state add bundle:vc-ace-prerequisites  # VC++ x86/x64 runtimes + 32-bit ACE
 fenpod project state show
 fenpod project state plan      # JSON plan + catalog resolution
 fenpod project state apply     # host: ISO + staged exe/msi

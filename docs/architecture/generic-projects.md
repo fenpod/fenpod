@@ -25,7 +25,7 @@ flowchart TB
     SCRIPTS["scripts/*.ps1"]
   end
 
-  subgraph example ["Example packages optional"]
+  subgraph example ["Example packages - Fenpod Pro"]
     SUMEX["sumex-ref-env"]
     TARDOC["tardoc-engine"]
   end
@@ -45,7 +45,7 @@ flowchart TB
 |-------|----------|----------------|
 | **Harness** | Monorepo checkout (`packages/fenpod` Go CLI, guest assets in `packages/windows-vm`, public `fenpod-catalog.json`) | VM lifecycle, guestcontrol, generic catalog drivers (`winget`, `exe`, `guest_script`, …) |
 | **Project** | `projects/<name>/` with `fenpod.toml` | Workspace root, shares, VM name, optional `catalog.merge.json`, `state/target.yaml`, project `scripts/` |
-| **Example packages** | `packages/sumex-ref-env`, `packages/tardoc-engine` | Scripts and tests **mounted on the harness share**; consumed by example projects, not shipped as product defaults |
+| **Example packages (Fenpod Pro)** | `packages/sumex-ref-env`, `packages/tardoc-engine` (stub READMEs in the Community repository) | Scripts and tests **mounted on the harness share**; consumed by example projects, not shipped as product defaults |
 
 ## Project dependencies
 
@@ -53,10 +53,10 @@ One Fenpod project can depend on another project's catalog overlay via ``fenpod.
 
 ```toml
 [dependencies]
-projects = ["../sumex-validators-full"]
+projects = ["../shared-stack"]
 ```
 
-At load time Fenpod merges dependency ``catalog.merge.json`` files **before** the current project's overlay (dependency packages first; local packages override on id collision). State files then reference shared bundles normally, e.g. ``bundle:sumex-validators-full-workload`` before ``bundle:my-app-workload``.
+At load time Fenpod merges dependency ``catalog.merge.json`` files **before** the current project's overlay (dependency packages first; local packages override on id collision). State files then reference shared bundles normally, e.g. ``bundle:shared-stack-workload`` before ``bundle:my-app-workload``.
 
 Dependency projects should use ``script_root = "harness"`` with paths under ``projects/<name>/…`` so scripts resolve when consumed from a dependent workspace.
 
@@ -167,16 +167,18 @@ The agent turns them into the current step of the activity: the **guest tray** s
 
 A `[[deploy.steps]] kind = "host-check"` step points at a TOML file (default `checks/host-checks.toml`) of `[[http]]` probes (`url`, `expect = ["2xx", "401"]`, `${VAR:-default}` expansion), `[[file]]` checks and `[[contains]]` checks. `fenpod project verify` runs them from the host, so "the site answers on the forwarded port" is part of the project, not a wiki page. See [onboarding — host verification](../onboarding.md).
 
-## Example / test project: Sumex + TARDOC
+## Example projects: Sumex + TARDOC (Fenpod Pro)
+
+The Sumex/TARDOC projects show a real workload built only from project files. They are **Fenpod Pro** packs: in the Community repository the three directories below contain a stub README, and the commands in this section need a Pro build with the Pro overlay.
 
 | Path | Role |
 |------|------|
-| [`projects/sumex-tardoc-reference/`](https://github.com/fenpod/fenpod/tree/main/projects/sumex-tardoc-reference) | **Example + integration test fixture** — TARDOC-only download, `bundle:sumex-tardoc-workload`, `guest_script` + catalog `copy` |
-| [`projects/sumex-validators-full/`](https://github.com/fenpod/fenpod/tree/main/projects/sumex-validators-full) | **Full stack** — all eight validators, REST install/start, `manifest/rest-services.json`, QEMU NAT forwards |
-| [`projects/tardoc-engine/`](https://github.com/fenpod/fenpod/tree/main/projects/tardoc-engine) | **Example (Pro)** — host-side TARDOC checks only (`fenpod tardoc-validate`) against a running validator |
-| [`projects/dev-minimal/`](https://github.com/fenpod/fenpod/tree/main/projects/dev-minimal), [`projects/e2e-test/`](https://github.com/fenpod/fenpod/tree/main/projects/e2e-test) | Generic dev / CI fixtures |
+| `projects/sumex-tardoc-reference/` (Pro pack) | **Example + integration test fixture** — TARDOC-only download, `bundle:sumex-tardoc-workload`, `guest_script` + catalog `copy` |
+| `projects/sumex-validators-full/` (Pro pack) | **Full stack** — all eight validators, REST install/start, `manifest/rest-services.json`, QEMU NAT forwards |
+| `projects/tardoc-engine/` (Pro pack) | Host-side TARDOC checks only (`fenpod tardoc-validate`) against a running validator |
+| [`projects/dev-minimal/`](https://github.com/fenpod/fenpod/tree/main/projects/dev-minimal), [`projects/e2e-test/`](https://github.com/fenpod/fenpod/tree/main/projects/e2e-test) | Generic dev / CI fixtures (Community) |
 
-**Preferred entry** for the Sumex example:
+**Preferred entry** for the Sumex example (Fenpod Pro):
 
 ```bash
 fenpod project up --project projects/sumex-tardoc-reference --apply-guest
@@ -197,4 +199,4 @@ fenpod project up --project projects/sumex-tardoc-reference --apply-guest
 
 - [ADR 0002 — CLI UX and declarative state](https://github.com/fenpod/fenpod/blob/main/docs/architecture/adr/0002-cli-ux-declarative-state.md)
 - [Catalog](../catalog.md) — providers and `project up --apply-guest`
-- [Getting started — Track C](../onboarding.md#track-c--example-sumex-tardoc-reference-vm) (example workload only)
+- [Getting started — Track C](../onboarding.md#track-c-sumex-tardoc-reference-vm-fenpod-pro-example) (Sumex example workload, Fenpod Pro)

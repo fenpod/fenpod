@@ -14,7 +14,7 @@ fenpod image recommend
 fenpod automate --from-scratch          # or: fenpod project up --from-scratch --apply-guest
 ```
 
-**Prerequisites:** QEMU (`qemu-system-aarch64` on Apple Silicon, `qemu-system-x86_64` on Intel/Linux amd64), `xorriso`, `pwsh`, Windows ISO — see [`docs/windows-iso.md`](../../docs/windows-iso.md).
+**Prerequisites:** QEMU (`qemu-system-aarch64` on Apple Silicon, `qemu-system-x86_64` on Intel/Linux amd64) with `qemu-img`, an ISO tool (`xorriso`) and `7z` (p7zip) — `fenpod setup-host --install` installs what is missing — and a Windows ISO — see [`docs/windows-iso.md`](../../docs/windows-iso.md).
 
 ## CLI entrypoints
 
@@ -40,9 +40,9 @@ Override with **`FENPOD_UNATTEND_TEMPLATE`**. See **`templates/README.md`**.
 - Scripts and manifests are **copied into the guest** (`C:\ProgramData\fenpod\…`) — no host share required for catalog apply
 - **Host artifact HTTP** (default on) serves harness, workspace, and catalog-staging files at `http://10.0.2.2:18765/` from the QEMU user-network gateway. Disable with **`FENPOD_ARTIFACT_HTTP=0`**.
 
-## Optional Sumex / TARDOC example
+## Sumex / TARDOC example (Fenpod Pro)
 
-[`projects/sumex-tardoc-reference/`](../../projects/sumex-tardoc-reference/) and [`projects/sumex-validators-full/`](../../projects/sumex-validators-full/) — declarative `guest_script` / `guest_url_catalog` workloads. Sumex binaries are **never distributed** by Fenpod — see [`packages/sumex-ref-env`](../sumex-ref-env/README.md).
+The Sumex/TARDOC workloads (declarative `guest_script` / `guest_url_catalog` projects) are **Fenpod Pro** packs. In this repository [`projects/sumex-tardoc-reference/`](../../projects/sumex-tardoc-reference/), [`projects/sumex-validators-full/`](../../projects/sumex-validators-full/) and [`packages/sumex-ref-env`](../sumex-ref-env/README.md) are stub READMEs. Sumex binaries are **never distributed** by Fenpod — see [licenses](../../docs/licenses.md).
 
 ## Logs and diagnostics
 
@@ -56,4 +56,3 @@ Override with **`FENPOD_UNATTEND_TEMPLATE`**. See **`templates/README.md`**.
 
 - [`docs/qemu.md`](../../docs/qemu.md) — clean reinstall, env vars, VM layout
 - [`docs/onboarding.md`](../../docs/onboarding.md) — tracks and prerequisites
-- [`UTM.md`](UTM.md) — optional UTM (QEMU GUI) on Apple Silicon
