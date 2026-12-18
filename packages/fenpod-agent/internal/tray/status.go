@@ -165,6 +165,11 @@ func Summarize(st Status, fetchErr error) View {
 	deployFailed := prog != nil && prog.TaskStatus == "error"
 	deployTerminal := deployDone || deployFailed
 	switch {
+	case deployTerminal && v.Task != "" && strings.TrimSpace(st.Activity.Activity.TaskType) != "":
+		// The ok/error frame belongs to an earlier deploy (e.g. a guest apply
+		// started after project up finished): show the task that runs now.
+		v.Level = LevelBusy
+		v.Headline = "Fenpod agent: " + v.Task
 	case deployDone:
 		v.Level = LevelIdle
 		v.DeploySucceeded = true
