@@ -108,7 +108,9 @@ grep -q '"ok": *true' "$TMP/project-verify.json"
 ISO_CHECK="$TMP/check-update.iso"
 printf 'iso' >"$ISO_CHECK"
 # Avoid SIGPIPE under pipefail: write JSON then grep the file.
-"$BIN" image check-update ws2022-eval-x64 --local-iso "$ISO_CHECK" --format json >"$TMP/check-update.json"
+if ! "$BIN" image check-update ws2022-eval-x64 --local-iso "$ISO_CHECK" --format json >"$TMP/check-update.json" 2>"$TMP/check-update.err"; then
+  echo "image check-update failed:" >&2; cat "$TMP/check-update.json" "$TMP/check-update.err" >&2; exit 1
+fi
 grep -Eq 'direct_fwlink|update_available|report' "$TMP/check-update.json"
 "$BIN" help >"$TMP/help.txt" 2>&1
 grep -q 'guest-service' "$TMP/help.txt"
