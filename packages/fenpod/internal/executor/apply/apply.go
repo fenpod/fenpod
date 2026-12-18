@@ -17,6 +17,7 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/project"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/provision"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/scratch"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/timing"
 )
 
 type ApplyResult struct {
@@ -29,6 +30,8 @@ type ApplyResult struct {
 	Errors         []string         `json:"errors,omitempty"`
 	PlanPath       string           `json:"plan_path,omitempty"`
 	DiagnosticPath string           `json:"diagnostic_path,omitempty"`
+	// Timings says how long each phase of the apply took.
+	Timings []timing.Phase `json:"timings,omitempty"`
 }
 
 type ApplyOptions struct {
@@ -81,6 +84,13 @@ func planStepCount(plan map[string]any) int {
 
 // ApplyGuestCatalogPlan runs the pre-apply health gate then fenpod.catalog-plan via the agent.
 func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
+	rec := timing.Start()
+	res := applyGuestCatalogPlan(opts, rec)
+	res.Timings = rec.Phases()
+	return res
+}
+
+func applyGuestCatalogPlan(opts ApplyOptions, rec *timing.Recorder) ApplyResult {
 	var errors []string
 	planPath := opts.PlanPath
 	plan := opts.Plan
@@ -216,6 +226,8 @@ func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
 		}
 	}
 
+	rec.Mark("Checks before the install")
+
 	// One-shot clean boot after SetupComplete so FenpodAgent starts as a normal
 	// auto-start service (avoids waiting on an accidental Windows Update reboot).
 	// Requires host vmDir for durable marker + QMP fallback; agent-only applies skip.
@@ -241,6 +253,8 @@ func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
 			}
 		}
 	}
+
+	rec.Mark("Wait for Windows to settle and restart it")
 
 	if hr := harnessRoot(opts.Project); hr != "" {
 		if err := guest.StagePlanArtifacts(client, plan, hr); err != nil {
@@ -278,6 +292,8 @@ func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
 		"step":       1,
 		"total":      1,
 	}
+	rec.Mark("Copy files to the VM")
+	defer rec.Mark("Install software")
 	if pub := deployprogress.Active(); pub != nil {
 		pub.BeginPhase(deployprogress.PhaseCatalogPlan, "running fenpod.catalog-plan")
 		// Packages install inside the plan: follow the guest's step events.

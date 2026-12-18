@@ -470,3 +470,83 @@ func stringsContainsAbs(argv []string, p string) bool {
 	abs, _ := filepath.Abs(p)
 	return anyContains(argv, abs) || anyContains(argv, p)
 }
+
+func TestLaunchProfileForEveryHost(t *testing.T) {
+	cases := []struct {
+		os, arch, binary, machine string
+		accel                     []string
+	}{
+		{"darwin", "arm64", "qemu-system-aarch64", "virt,highmem=on", []string{"-accel", "hvf"}},
+		{"linux", "amd64", "qemu-system-x86_64", "q35,accel=kvm", nil},
+		{"linux", "arm64", "qemu-system-aarch64", "virt,accel=kvm,highmem=on", nil},
+	}
+	for _, c := range cases {
+		prof, err := launchProfileFor(c.os, c.arch)
+		if err != nil {
+			t.Fatalf("%s/%s: %v", c.os, c.arch, err)
+		}
+		if prof.QEMUBinary != c.binary || prof.Machine != c.machine || strings.Join(prof.AccelArgs, " ") != strings.Join(c.accel, " ") {
+			t.Fatalf("%s/%s: got %+v", c.os, c.arch, prof)
+		}
+	}
+}
+
+func TestLaunchProfileForUnsupportedHostsSaysWhatIsSupported(t *testing.T) {
+	_, err := launchProfileFor("darwin", "amd64")
+	if err == nil || !strings.Contains(err.Error(), "Intel Macs are not supported") || !strings.Contains(err.Error(), "Rosetta") {
+		t.Fatalf("Intel Mac: %v", err)
+	}
+	for _, host := range [][2]string{{"windows", "amd64"}, {"freebsd", "amd64"}, {"linux", "riscv64"}} {
+		_, err := launchProfileFor(host[0], host[1])
+		if err == nil || !strings.Contains(err.Error(), SupportedHosts) {
+			t.Fatalf("%v: %v", host, err)
+		}
+	}
+}
+
+// Linux on ARM64 (KVM) has no test machine: its command line is pinned here so a
+// change made for another host cannot alter it unnoticed.
+func TestBuildQEMUArgvLinuxARM64Profile(t *testing.T) {
+	fakeLookPath(t)
+	dir := t.TempDir()
+	fw := writeFirmware(t, dir, "AAVMF_CODE.fd")
+	iso := filepath.Join(dir, "win-arm.iso")
+	if err := os.WriteFile(iso, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	profile := LinuxARM64Profile()
+	profile.Firmware = fw
+	spec := CreateVmSpec{
+		VMName: "arm-vm", WindowsISO: iso, ImageIndex: 1, VMUser: "u", VMPassword: "p",
+		VMHostname: "h", RepoRoot: dir, InstallISORepacked: true,
+	}
+	disk := filepath.Join(dir, "arm-vm.qcow2")
+	argv, err := BuildQEMUArgv(spec, disk, filepath.Join(dir, "qemu.pid"), &profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if argv[0] != "qemu-system-aarch64" || !contains(argv, "virt,accel=kvm,highmem=on") {
+		t.Fatalf("%v", argv)
+	}
+	if !argvHasPair(argv, "-cpu", "host") {
+		t.Fatalf("KVM guest must use the host CPU: %v", argv)
+	}
+	for _, want := range []string{"ramfb", "qemu-xhci", "usb-kbd", "usb-storage", "win-arm.iso", "hostfwd=tcp::18080-:8080"} {
+		if !anyContains(argv, want) {
+			t.Fatalf("missing %s: %v", want, argv)
+		}
+	}
+	if anyContains(argv, "hv_relaxed") || argvHasPair(argv, "-rtc", "base=localtime,driftfix=slew") {
+		t.Fatalf("x86-only clock and Hyper-V flags leaked into the ARM64 command line: %v", argv)
+	}
+	if anyContains(argv, "hvf") {
+		t.Fatalf("macOS acceleration on a Linux host: %v", argv)
+	}
+	boot, err := BuildQEMUBootArgv(spec, disk, filepath.Join(dir, "qemu.pid"), &profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !anyContains(boot, "bootindex=1") {
+		t.Fatalf("installed ARM64 VM must boot from its disk: %v", boot)
+	}
+}

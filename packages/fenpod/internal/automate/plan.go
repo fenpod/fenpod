@@ -44,6 +44,8 @@ type Step struct {
 	Status  StepStatus `json:"status"`
 	Message string     `json:"message,omitempty"`
 	Detail  string     `json:"detail,omitempty"`
+	// Seconds is how long the step ran.
+	Seconds float64 `json:"seconds,omitempty"`
 }
 
 type Result struct {
@@ -231,7 +233,9 @@ func Run(opts Options) Result {
 			break
 		}
 		step.Status = StepRunning
+		stepStarted := opts.Now()
 		st, msg, err := fn(&opts, &res)
+		step.Seconds = float64(int64(opts.Now().Sub(stepStarted).Seconds()*10+0.5)) / 10
 		step.Status = st
 		step.Message = msg
 		if err != nil {

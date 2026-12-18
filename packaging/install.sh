@@ -197,10 +197,25 @@ detect_goos_goarch() {
     darwin|linux) ;;
     *) return 1 ;;
   esac
+  # A terminal running under Rosetta reports x86_64 on an Apple Silicon Mac:
+  # install the native build there, the Intel build cannot run Windows VMs.
+  if [[ "${goos}" == "darwin" && "${goarch}" == "amd64" ]] &&
+    [[ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" == "1" ]]; then
+    goarch="arm64"
+  fi
   printf '%s-%s\n' "${goos}" "${goarch}"
 }
 
+# warn_unsupported_host tells Intel Mac users early that VMs will not run there.
+warn_unsupported_host() {
+  if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "x86_64" ]] &&
+    [[ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" != "1" ]]; then
+    ui_warn "Intel Macs are not supported: Fenpod runs Windows VMs on Apple Silicon Macs and on Linux (x64 or ARM64). The CLI installs, but it cannot create a VM on this Mac."
+  fi
+}
+
 print_prereq_note() {
+  warn_unsupported_host
   ui_blank
   ui_box_begin "What this installer does"
   ui_box_line "Installs: fenpod host CLI (single Go binary) -> ${DEST}"

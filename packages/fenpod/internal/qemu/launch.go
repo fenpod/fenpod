@@ -88,21 +88,32 @@ func LinuxARM64Profile() LaunchProfile {
 }
 
 func DetectLaunchProfile() (LaunchProfile, error) {
-	osName := runtime.GOOS
-	arch := runtime.GOARCH
-	if osName == "darwin" && arch == "arm64" {
+	return launchProfileFor(runtime.GOOS, runtime.GOARCH)
+}
+
+// SupportedHosts says in plain words where Fenpod can run Windows VMs.
+const SupportedHosts = "an Apple Silicon Mac, or Linux on x64 or ARM64 with KVM"
+
+// launchProfileFor picks the QEMU profile for a host. Every supported host runs a
+// Windows guest of its own architecture with hardware virtualization; there is no
+// emulation fallback, which would take hours to install Windows.
+func launchProfileFor(osName, arch string) (LaunchProfile, error) {
+	switch {
+	case osName == "darwin" && arch == "arm64":
 		return DarwinARM64Profile(), nil
-	}
-	if osName == "linux" && arch == "amd64" {
+	case osName == "linux" && arch == "amd64":
 		return LinuxAmd64Profile(), nil
-	}
-	if osName == "linux" && arch == "arm64" {
+	case osName == "linux" && arch == "arm64":
 		return LinuxARM64Profile(), nil
+	case osName == "darwin" && arch == "amd64":
+		return LaunchProfile{}, fmt.Errorf(
+			"Intel Macs are not supported: Fenpod needs %s. "+
+				"If this is an Apple Silicon Mac, this fenpod is the Intel build running under Rosetta: install the arm64 build",
+			SupportedHosts,
+		)
+	default:
+		return LaunchProfile{}, fmt.Errorf("this computer (%s/%s) is not supported: Fenpod needs %s", osName, arch, SupportedHosts)
 	}
-	return LaunchProfile{}, fmt.Errorf(
-		"Unsupported host for QEMU backend: %s/%s. Use runtime.hypervisor: qemu (see docs/qemu.md).",
-		osName, arch,
-	)
 }
 
 func RequireQEMUPrerequisites(profile LaunchProfile) error {

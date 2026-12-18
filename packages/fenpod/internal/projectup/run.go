@@ -19,6 +19,7 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/scratch"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/state"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/timing"
 )
 
 type Result struct {
@@ -32,6 +33,10 @@ type Result struct {
 	ApplyGuest     *apply.ApplyResult `json:"apply_guest,omitempty"`
 	StartedAt      string             `json:"started_at"`
 	FinishedAt     string             `json:"finished_at,omitempty"`
+	// Timings says where the time of this run went, phase by phase.
+	Timings []timing.Phase `json:"timings,omitempty"`
+	// extraTimings are phases of project up itself, between automate and apply.
+	extraTimings []timing.Phase
 }
 
 type Options struct {
@@ -53,6 +58,52 @@ type Options struct {
 
 // Run composes automate (+ optional apply --guest). First-time create still fail-closed via automate.
 func Run(opts Options) Result {
+	res := run(opts)
+	res.Timings = collectTimings(res)
+	if !opts.DryRun {
+		if summary := timing.Format("Where the time went", res.Timings); summary != "" {
+			fmt.Fprintln(os.Stderr, summary)
+		}
+	}
+	return res
+}
+
+// automateStepNames says in plain words what each automate step spends its time on.
+var automateStepNames = map[string]string{
+	"prerequisites":  "Check this computer",
+	"download-image": "Prepare the Windows install media",
+	"create-vm":      "Create and start the VM",
+	"wait-guest":     "Wait for Windows to be ready",
+	"guest-ready":    "Secure the VM after the install",
+}
+
+// collectTimings lines up the phases of the whole run in the order they happened.
+func collectTimings(res Result) []timing.Phase {
+	var out []timing.Phase
+	for _, st := range res.Automate.Steps {
+		if st.Seconds <= 0 {
+			continue
+		}
+		name := automateStepNames[st.ID]
+		if name == "" {
+			name = st.Label
+		}
+		if st.ID == "wait-guest" && res.Automate.FreshInstall {
+			name = "Windows Setup until Windows is ready"
+		}
+		if st.ID == "create-vm" && res.Automate.RestoredInstall {
+			name = "Copy the saved Windows install and start the VM"
+		}
+		out = append(out, timing.Phase{Name: name, Seconds: st.Seconds})
+	}
+	out = append(out, res.extraTimings...)
+	if res.ApplyGuest != nil {
+		out = append(out, res.ApplyGuest.Timings...)
+	}
+	return out
+}
+
+func run(opts Options) Result {
 	started := time.Now().UTC()
 	res := Result{
 		Implementation: "go",
@@ -167,7 +218,11 @@ func Run(opts Options) Result {
 		// registered: only now is the disk known to hold nothing but Windows.
 		if auto.FreshInstall && !opts.DryRun && !opts.NoSavedInstall && installcache.Store() != nil {
 			if req, ok := installcache.RequestForVMDir(auto.VMDir); ok && installcache.Store().Wanted(req) {
-				if err := apply.EnsurePostInstallRestart(auto.VMDir, true); err != nil {
+				rec := timing.Start()
+				err := apply.EnsurePostInstallRestart(auto.VMDir, true)
+				rec.Mark("Save the Windows install for later rebuilds")
+				res.extraTimings = append(res.extraTimings, rec.Phases()...)
+				if err != nil {
 					pub.Fail(err.Error())
 					res.OK = false
 					res.Status = "post_install_restart_failed"
@@ -248,6 +303,7 @@ func Run(opts Options) Result {
 		scriptPkgs = guest.FilterGuestScriptPackagesByID(scriptPkgs, onlyIDs)
 		if len(scriptPkgs) > 0 {
 			pub.BeginPhase(deployprogress.PhaseGuestPackages, fmt.Sprintf("%d guest package(s)", len(scriptPkgs)))
+			scriptRec := timing.Start()
 			scriptRes := apply.GuestScriptInstalls(apply.GuestScriptInstallOptions{
 				Project:     proj,
 				Packages:    scriptPkgs,
@@ -256,6 +312,8 @@ func Run(opts Options) Result {
 				RunID:       guestApply.RunID,
 				FromScratch: opts.FromScratch,
 			})
+			scriptRec.Mark("Run the project's own install scripts")
+			guestApply.Timings = append(guestApply.Timings, scriptRec.Phases()...)
 			if !scriptRes.OK {
 				pub.Fail(scriptRes.Message)
 				res.ApplyGuest = &scriptRes
