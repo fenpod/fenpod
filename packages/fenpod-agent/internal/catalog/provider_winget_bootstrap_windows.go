@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -42,7 +43,28 @@ $prov = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Whe
 if ($prov.Count -gt 0) { Write-Output 'yes' }
 `
 
+// resolvedWinget remembers where winget.exe was last found. Looking it up starts a
+// PowerShell process, which costs a second or two per package when repeated for
+// every step of a plan.
+var (
+	resolvedWingetMu sync.Mutex
+	resolvedWinget   string
+)
+
+// resolveWingetCommand returns the path of winget.exe ("" when it is not installed).
+// A remembered path is reused while the file still exists; an App Installer update
+// moves it, and then the lookup runs again.
 func resolveWingetCommand() string {
+	resolvedWingetMu.Lock()
+	defer resolvedWingetMu.Unlock()
+	if resolvedWinget != "" && fileExists(resolvedWinget) {
+		return resolvedWinget
+	}
+	resolvedWinget = lookupWingetCommand()
+	return resolvedWinget
+}
+
+func lookupWingetCommand() string {
 	if exe := resolveWingetViaPowerShell(); exe != "" {
 		return exe
 	}

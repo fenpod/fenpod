@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"runtime"
 	"strings"
@@ -107,6 +108,7 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 			"progress":       true,
 			"logs":           true,
 			"reboot":         true,
+			"shutdown":       runtime.GOOS == "windows",
 			"serviceControl": runtime.GOOS == "windows",
 		},
 		"setup": map[string]any{
@@ -176,6 +178,44 @@ func (s *Server) handleReboot(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(time.Duration(req.DelaySeconds) * time.Second)
 		if err := setup.ScheduleReboot(0); err != nil {
 			s.log.Error("reboot failed", "err", err.Error())
+		}
+	}()
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"ok":           true,
+		"delaySeconds": req.DelaySeconds,
+		"reason":       req.Reason,
+	})
+}
+
+// handleShutdown turns Windows off cleanly at the host's request (stop-vm, saving a
+// disk). The pending marker keeps /v1/ready false until the next boot, like a reboot.
+func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Reason       string `json:"reason"`
+		DelaySeconds int    `json:"delaySeconds"`
+	}
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
+			writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+			return
+		}
+	}
+	if req.DelaySeconds <= 0 {
+		req.DelaySeconds = 2
+	}
+	if strings.TrimSpace(req.Reason) == "" {
+		req.Reason = "host-shutdown"
+	}
+	if err := setup.MarkRebootPending(s.cfg.Workdir, req.Reason, req.DelaySeconds); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.log.Info("shutdown scheduled", "reason", req.Reason, "delay_seconds", req.DelaySeconds)
+	go func() {
+		time.Sleep(time.Duration(req.DelaySeconds) * time.Second)
+		if err := setup.ScheduleShutdown(0); err != nil {
+			s.log.Error("shutdown failed", "err", err.Error())
+			_ = setup.ClearRebootPending(s.cfg.Workdir)
 		}
 	}()
 	writeJSON(w, http.StatusAccepted, map[string]any{

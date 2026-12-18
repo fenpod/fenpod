@@ -35,6 +35,7 @@ func (s *Server) v1Routes() []v1Route {
 		{method: http.MethodGet, match: pathIs("/v1/info"), handler: (*Server).handleInfo},
 		{method: http.MethodGet, match: pathIs("/v1/ready"), handler: (*Server).handleReady},
 		{method: http.MethodPost, match: pathIs("/v1/reboot"), handler: (*Server).handleReboot},
+		{method: http.MethodPost, match: pathIs("/v1/shutdown"), handler: (*Server).handleShutdown},
 		{method: http.MethodPost, match: pathIs("/v1/jobs"), handler: (*Server).handleCreateJob},
 		{method: http.MethodGet, match: jobSubpath("/stdout"), handler: (*Server).handleJobStdout},
 		{method: http.MethodGet, match: jobSubpath("/stderr"), handler: (*Server).handleJobStderr},
