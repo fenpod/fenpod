@@ -56,7 +56,7 @@ The default path is **not** Sumex: **QEMU + unattended Windows + shared repo** f
 | [`NOTICE`](NOTICE) | **Apache-2.0** attribution file (**Copyright 2026 Inoyu**) with third-party notices (Tailwind CSS, Go dependencies). |
 | [`RELEASING.md`](RELEASING.md) | **Versioning, tags, and Go release binaries** (`dist/fenpod-host/`). |
 | [`packaging/README.md`](packaging/README.md) | **`./install.sh`** (curl or clone; → `packaging/install.sh`), release binaries, **Homebrew**. **QEMU / p7zip required for VMs**. [docs site **/install**](https://fenpod.com/install). |
-| [`website/`](website/) | **VitePress** site ([`website/README.md`](website/README.md)): rewrites to canonical docs. Node **22** ([`website/.nvmrc`](website/.nvmrc)). **GitHub Pages:** [deploy workflow](.github/workflows/deploy-website.yml) → **https://fenpod.com/** |
+| [`fenpod/fenpod-site`](https://github.com/fenpod/fenpod-site) (separate repository) | **VitePress** site published at **https://fenpod.com/**. It copies the canonical docs from this repository at build time (`npm run sync-docs`), so edit them here. |
 | [`docs/onboarding.md`](docs/onboarding.md) | **Start here** — paths, prerequisites, ordered steps ([**/onboarding**](https://fenpod.com/onboarding)). |
 | [`docs/windows-iso.md`](docs/windows-iso.md) | **Before any VM** — choose, download, place the Windows `.iso` ([**/windows-iso**](https://fenpod.com/windows-iso)). |
 | [`docs/e2e-local.md`](docs/e2e-local.md) | **Local VM e2e** — tiered Go gates via [`scripts/e2e-qemu-local.sh`](scripts/e2e-qemu-local.sh). |

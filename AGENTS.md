@@ -1,4 +1,4 @@
-# Agent memory — Fenpod / windows-vm-harness
+# Agent memory — Fenpod
 
 Guidance for agents working in this repo. Read this when exploring **display**, **QEMU launch**, **guest UX**, or **Apple Silicon Windows** behavior.
 

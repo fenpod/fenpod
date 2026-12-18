@@ -1,6 +1,6 @@
 # Catalog signing (maintainers)
 
-The public **`fenpod-catalog.json`** on GitHub Pages is signed with **Ed25519** (`winbox-official-2026`).
+The public **`fenpod-catalog.json`** served from <https://fenpod.com> is signed with **Ed25519** (key id `winbox-official-2026`; the id predates the Fenpod name and is kept so existing signatures stay valid).
 
 ## Files
 
@@ -15,6 +15,8 @@ The private key used to live in this folder (gitignored). `refresh-publish` stil
 there, with a warning that prints the `mv` command to move it out.
 
 ## Refresh hashes + re-sign
+
+`fenpod catalog refresh-publish` and `fenpod catalog sign` are maintainer commands of the **Fenpod Pro** build; a Community build only verifies signatures.
 
 ```bash
 fenpod catalog refresh-publish                      # download exes, update sha256, sign
@@ -34,11 +36,11 @@ secret manager. CI can set `FENPOD_CATALOG_SIGNING_KEY_B64` instead of using a f
 
 ## Publish to the website
 
-From the sibling **`fenpod-site`** checkout (parent workspace layout):
+From the sibling **`fenpod-site`** checkout ([workspace layout](../../../../docs/WORKSPACE.md)):
 
 ```bash
 cd ../fenpod-site
-FENPOD_OSS_ROOT=../fenpod npm run sync-docs
+FENPOD_SRC_ROOT=../fenpod npm run sync-docs
 ```
 
-That copies `fenpod-catalog.json` and `fenpod-catalog.json.sig` into `.vitepress/public/` for GitHub Pages (`https://fenpod.com`).
+That copies `fenpod-catalog.json` and `fenpod-catalog.json.sig` into `public/`, which the site serves at `https://fenpod.com/fenpod-catalog.json` (+ `.sig`). The deployed site does the same from `main` of this repository on every build.

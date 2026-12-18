@@ -367,7 +367,7 @@ Do **not** require a physical PC in CI; use a disposable QEMU guest enrolled via
 - Operator page: “Enroll an existing Windows PC (Pro)”
 - Maintainer: how to sign enroll bootstrapper
 - EULA blurb: managed host scope
-- Release: Pro drop includes `fenpod-remote-enroll-windows-amd64.exe` + `…-arm64.exe`
+- Release: the Pro release includes `fenpod-remote-enroll-windows-amd64.exe` + `…-arm64.exe`
 
 ## 15. Implementation sketch (packages)
 

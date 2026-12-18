@@ -64,8 +64,8 @@ Nothing is published to PyPI any more (the former Python host, `sumex-ref-env`, 
 | Artifact | What is published | What is **not** published |
 |----------|-------------------|---------------------------|
 | **`fenpod-<os>-<arch>` (GitHub Release, Community)** | **`fenpod`** Go binary with bundled schema/signing metadata, `SHA256SUMS` | QEMU, Windows ISO, Sumex validator `.exe` |
-| **`fenpod-pro-<os>-<arch>` (private drop)** | Pro-capable binary incl. Sumex/TARDOC helpers (`fenpod sumex-staging`, `fenpod tardoc-validate`) | Any Sumex installer binaries, tariff DB files |
-| **Git / GitHub Releases** | Source, docs, catalog JSON on Pages | `bin/sumex-staging/*.exe`, `bin/*_silent_install/` (gitignored) |
+| **`fenpod-pro-<os>-<arch>` (releases of `fenpod/fenpod-pro-dist`)** | Pro-capable binary incl. Sumex/TARDOC helpers (`fenpod sumex-staging`, `fenpod tardoc-validate`) | Any Sumex installer binaries, tariff DB files |
+| **Git / GitHub Releases** | Source, docs; the catalog JSON is served from <https://fenpod.com> | `bin/sumex-staging/*.exe`, `bin/*_silent_install/` (gitignored) |
 
 Sumex/TARDOC is an **example workload** driven via **Fenpod projects** [`projects/sumex-tardoc-reference`](../projects/sumex-tardoc-reference/) and [`projects/tardoc-engine`](../projects/tardoc-engine/). Supporting code lives in `packages/sumex-ref-env` and `packages/tardoc-engine` on the harness share — **not** standalone products.
 
@@ -108,7 +108,7 @@ Use the **`FENPOD_`** prefix only — keep names short. **Do not** introduce `FE
 
 ## Visual identity
 
-Single source of truth for marks, palette, and typography. Used by the website ([`website/.vitepress/`](https://github.com/fenpod/fenpod/tree/main/website/.vitepress)), CLI colour accents, and any future marketing artwork.
+Single source of truth for marks, palette, and typography. Used by the website ([`fenpod-site/.vitepress/`](https://github.com/fenpod/fenpod-site/tree/main/.vitepress)), CLI colour accents, and any future marketing artwork.
 
 ### Marks
 
@@ -148,7 +148,7 @@ Single source of truth for marks, palette, and typography. Used by the website (
 **Light theme background:** `linear-gradient(180deg, #F8FAFC 0%, #EEF2FF 100%)`.
 **Dark theme background:** `radial-gradient(ellipse at 50% -10%, #0E1A36 0%, #08101E 55%, #050A16 100%)`.
 
-Both themes share the **same semantic palette** (blue/purple/cyan/green/yellow/red). Only surfaces and text colour differ. Tokens are wired in [`website/.vitepress/theme/custom.css`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/custom.css).
+Both themes share the **same semantic palette** (blue/purple/cyan/green/yellow/red). Only surfaces and text colour differ. Tokens are wired in [`.vitepress/theme/custom.css`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/custom.css) of the `fenpod-site` repository.
 
 ### Typography
 
@@ -175,16 +175,16 @@ OpenType: enable `cv11, ss01, ss03` (single-storey *a*, alternate *l*) — set g
 
 Feature card icons use [**Lucide**](https://lucide.dev) line icons (MIT licensed, 24×24 grid, 2 px stroke). Each icon is rendered at 28 px on a 48 px badge with the palette colour at 14 % opacity behind it.
 
-| Feature | Lucide icon | Stroke colour | File |
+| Feature | Lucide icon | Stroke colour | File (in `fenpod-site`) |
 |---------|-------------|---------------|------|
-| Fast setup | `zap` | `#F59E0B` | [`website/.vitepress/theme/icons/zap.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/zap.svg) |
-| No licensing headaches | `scale` | `#7C3AED` | [`website/.vitepress/theme/icons/scale.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/scale.svg) |
-| Cross platform | `monitor` | `#10B981` | [`website/.vitepress/theme/icons/monitor.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/monitor.svg) |
-| Fully scriptable | `terminal` | `#06B6D4` | [`website/.vitepress/theme/icons/terminal.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/terminal.svg) |
-| Disposable environments | `trash-2` | `#EF4444` | [`website/.vitepress/theme/icons/trash-2.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/trash-2.svg) |
-| Local by design | `shield` | `#2563EB` | [`website/.vitepress/theme/icons/shield.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/shield.svg) |
+| Fast setup | `zap` | `#F59E0B` | [`.vitepress/theme/icons/zap.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/zap.svg) |
+| No licensing headaches | `scale` | `#7C3AED` | [`.vitepress/theme/icons/scale.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/scale.svg) |
+| Cross platform | `monitor` | `#10B981` | [`.vitepress/theme/icons/monitor.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/monitor.svg) |
+| Fully scriptable | `terminal` | `#06B6D4` | [`.vitepress/theme/icons/terminal.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/terminal.svg) |
+| Disposable environments | `trash-2` | `#EF4444` | [`.vitepress/theme/icons/trash-2.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/trash-2.svg) |
+| Local by design | `shield` | `#2563EB` | [`.vitepress/theme/icons/shield.svg`](https://github.com/fenpod/fenpod-site/blob/main/.vitepress/theme/icons/shield.svg) |
 
-**Adding new icons:** copy the SVG body from [lucide.dev](https://lucide.dev), save under `website/public/icons/`, set `stroke` to the matching palette token, and reference it from `index.md` as `icon: { src: /icons/<name>.svg, width: 28, height: 28 }`. Update the `nth-child()` background colour in `custom.css` to match.
+**Adding new icons:** copy the SVG body from [lucide.dev](https://lucide.dev), save under `public/icons/` in the `fenpod-site` repository, set `stroke` to the matching palette token, and reference it from `index.md` as `icon: { src: /icons/<name>.svg, width: 28, height: 28 }`. Update the `nth-child()` background colour in `custom.css` to match.
 
 ### Light vs dark themes
 
@@ -203,12 +203,12 @@ VitePress defaults to **dark** (`appearance: 'dark'` in `config.mts`); the moon/
 ## Website (VitePress)
 
 - **Site title:** Fenpod
-- **Published URL:** [fenpod.com](https://fenpod.com) — **user guides** (private site repo; not this file, `RELEASING.md`, or `docs/architecture/`).
+- **Published URL:** [fenpod.com](https://fenpod.com) — **user guides** (built from the public [`fenpod/fenpod-site`](https://github.com/fenpod/fenpod-site) repository; this file and `RELEASING.md` are not published there).
 - **Getting started:** […/onboarding](https://fenpod.com/onboarding) (source: `docs/onboarding.md`)
 - **Use cases, comparison, Pro:** maintained in the `fenpod-site` repository
 - **Windows ISO:** […/windows-iso](https://fenpod.com/windows-iso) (source: `docs/windows-iso.md`)
 - **Install:** […/install](https://fenpod.com/install) (source: `packaging/README.md`)
-- **Build:** [`website/`](https://github.com/fenpod/fenpod/tree/main/website) runs **`npm run sync-docs`** then VitePress — edit canonical sources in-repo, not generated copies under `website/`.
+- **Build:** the [`fenpod-site`](https://github.com/fenpod/fenpod-site) repository runs **`npm run sync-docs`** (copies the canonical docs from this repository) then VitePress — edit the sources here, not the generated copies in `fenpod-site`.
 - **Repository link:** GitHub **`fenpod/fenpod`**
 
 ## Packaging & install
@@ -222,7 +222,7 @@ VitePress defaults to **dark** (`appearance: 'dark'` in `config.mts`); the moon/
 
 ## GitHub repository
 
-Operational steps: **[GITHUB_REPOSITORY.md](https://github.com/fenpod/fenpod/blob/main/docs/GITHUB_REPOSITORY.md)**.
+Repositories and their roles: **[GITHUB_REPOSITORY.md](https://github.com/fenpod/fenpod/blob/main/docs/GITHUB_REPOSITORY.md)**.
 
 ## Checklist for new contributions
 
