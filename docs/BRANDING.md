@@ -54,7 +54,7 @@ The former Python package tree `packages/fenpod-orchestrator/` was removed on 20
 
 - Prefer **Fenpod** + **`fenpod`** over the repo slug as product name.
 - Lead with **`fenpod`** (from a checkout: **`./scripts/fenpod`**).
-- **QEMU is mandatory for VM automation** — users **must** install QEMU 7.2+ themselves; Fenpod **never** installs it; **`fenpod setup-host`** verifies `qemu-system-*`.
+- **QEMU is mandatory for VM automation** (7.2+). `./install.sh` and **`fenpod setup-host --install`** install it when missing; **`fenpod setup-host`** verifies `qemu-system-*`.
 - Domain names (**TARDOC**, **Sumex**, **TARMED**) describe **optional example workloads**, not the product name.
 
 ## Distribution (releases)
@@ -90,15 +90,15 @@ Use the **`fenpod-`** prefix for host-owned HTTP clients (a User-Agent token, no
 | `cd /path/to/fenpod` (fixed path in docs) | `cd /path/to/<your-checkout>` |
 | “the fenpod monorepo” (slug as product name) | “the **Fenpod** monorepo” (GitHub: `fenpod/fenpod`) |
 
-## Defaults (TARDOC-focused, not product names)
+## Defaults
 
 | Setting | Default | Env override |
 |---------|---------|--------------|
-| Artifact HTTP tree | `harness` / `workspace` | host artifact server (`FENPOD_ARTIFACT_HTTP_*`) |
-| Provisioning marker | `.tardoc-provisioning` | `FENPOD_PROVISIONING_*` |
-| NAT rule | `tardoc-rest` | `FENPOD_NAT_RULE_NAME` |
-| Validator ports | `34228` | `FENPOD_VALIDATOR_*_PORT` |
-| Host cache | `.cache/fenpod/` | `FENPOD_GUEST_LOG` |
+| Artifact HTTP tree | `harness` / `workspace` on port `18765` | host artifact server (`FENPOD_ARTIFACT_HTTP`, `FENPOD_ARTIFACT_HTTP_PORT`) |
+| Provisioning marker | `.fenpod-provisioning` | `FENPOD_PROVISIONING_MARKER` (directory: `FENPOD_PROVISIONING_DIR`, default `fenpod`) |
+| NAT rule | `fenpod-nat` | `FENPOD_NAT_RULE_NAME` |
+| Extra REST forward (used by the Sumex example workload) | `34228` | `FENPOD_VALIDATOR_HOST_PORT`, `FENPOD_VALIDATOR_GUEST_PORT` |
+| Host cache | `.cache/fenpod/` | guest-control log path: `FENPOD_GUEST_LOG` |
 
 Port forwards also accept **`HOST_PORT`** / **`GUEST_PORT`** / **`NAT_RULE_NAME`** when set outside Fenpod.
 
@@ -124,7 +124,7 @@ Single source of truth for marks, palette, and typography. Used by the website (
 
 **Clear space:** keep at least **8 px** (icon-only) or **16 px** (logo lockup) of empty space on every side.
 
-**Don’t:** recolour the gradient, rotate the cube, replace the `>_` with another glyph, or render the wordmark in a font other than Inter.
+**Don’t:** recolour the gradient, rotate the mark, redraw the panes as another shape, or render the wordmark in a font other than Inter.
 
 ### Colour palette
 
@@ -226,8 +226,7 @@ Repositories and their roles: **[GITHUB_REPOSITORY.md](https://github.com/fenpod
 
 ## Checklist for new contributions
 
-- [ ] User-facing strings say **Fenpod** / **`fenpod`**, not “fenpod” as product name.
-- [ ] Product name uses **Fenpod** (capital B), not “Fenpod”.
+- [ ] User-facing prose says **Fenpod** (capital F) for the product and **`fenpod`** for the command, never the repository slug as the product name.
 - [ ] New env vars use **`FENPOD_`** only (never `FENPOD_HARNESS_` / `FENPOD_MANAGER_`).
 - [ ] New projects use **`fenpod.toml`**.
 - [ ] HTTP clients use a **`fenpod-…`** User-Agent token where applicable.

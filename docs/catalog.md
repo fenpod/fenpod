@@ -9,9 +9,9 @@ editLink: https://github.com/fenpod/fenpod/edit/main/docs/catalog.md
 
 The catalog keeps Windows setup **reproducible and verifiable** — part of Fenpod’s disposable, scriptable workflow.
 
-Fenpod ships a **public catalog** (`fenpod-catalog.json`) with Windows image aliases, host-staged installers (exe/msi/zip), winget/choco packages, and bundles. For **testing Windows apps from macOS or Linux**, start with **`bundle:windows-app-testing`** (WinGet, WebView2, VC++ redists, Git, .NET 8, Chrome). The optional Sumex example uses **`bundle:vc-ace-prerequisites`** (alias `sumex-prerequisites`) — **Sumex validator binaries are never in the catalog**. The catalog is published on GitHub Pages and updated without a new CLI release.
+Fenpod ships a **public catalog** (`fenpod-catalog.json`) with Windows image aliases, host-staged installers (exe/msi/zip), winget/choco packages, and bundles. For **testing Windows apps from macOS or Linux**, start with **`bundle:windows-app-testing`** (WinGet, WebView2, VC++ redists, Git, .NET 8, Chrome). The optional Sumex example uses **`bundle:vc-ace-prerequisites`** (alias `sumex-prerequisites`) — **Sumex validator binaries are never in the catalog**. The catalog is published on the Fenpod website and updated without a new CLI release.
 
-**URLs (GitHub Pages):**
+**URLs:**
 
 - Catalog: `https://fenpod.com/fenpod-catalog.json`
 - Signature: `https://fenpod.com/fenpod-catalog.json.sig`
@@ -47,7 +47,7 @@ The signed catalog (`fenpod-catalog.json`) is JSON with four main areas:
 | `bundles` | Ordered lists of package specs (e.g. `bundle:windows-app-testing`) |
 | `host_tools` | Prerequisites on the Mac/Linux host (e.g. `qemu`) |
 
-**Image manifest** (separate file, same Pages site) lists download URLs and QEMU hints per ISO id (`win11-client-arm64`, `win11-client-x64`, …).
+**Image manifest** (separate file, same site) lists download URLs and QEMU hints per ISO id (`win11-client-arm64`, `win11-client-x64`, …).
 
 ### Bundles (public catalog)
 
@@ -126,13 +126,17 @@ Provider reference (not merged at runtime): [`examples/catalog/providers.referen
 }
 ```
 
-**Host tool** — license gate before `fenpod host install`:
+**Host tool** — how `fenpod host install` finds and installs a prerequisite on this host:
 
 ```json
 "qemu": {
   "display_name": "QEMU",
   "target": "host",
-  "legal": { "policy": "required_before_install", "document_id": "qemu-puel" }
+  "detect": { "command": "qemu-system-aarch64", "version_flag": "--version" },
+  "by_host_platform": {
+    "darwin:arm64": { "provider": "brew", "formula": "qemu" },
+    "linux:amd64": { "provider": "documented", "install_url": "https://www.qemu.org/download/" }
+  }
 }
 ```
 
@@ -309,23 +313,24 @@ host:
 
 ```bash
 fenpod project state plan   # shows host_tools + install recipe for this machine
-fenpod host legal show qemu
-fenpod host legal accept qemu   # record acceptance (TTY or --accept-license)
-fenpod host install qemu        # license gate → install → qemu-system-* detect
-fenpod host status qemu
+fenpod host status qemu         # installed? which version?
+fenpod host install qemu        # install (brew on macOS) → qemu-system-* detect
+fenpod host legal show qemu     # licence notes of a host tool, when its catalog entry has any
 ```
 
 ### License acceptance (EULAs)
 
-Third-party tools (e.g. QEMU) ship **URLs and policy** in the catalog `legal` block — not full license text. Fenpod records acceptance in `~/.config/fenpod/acceptances.json` keyed by document id and catalog digest.
+A host tool entry may carry a `legal` block: a summary, an `acceptance` mode and `documents` (id, title, URL) — never the full licence text. **The public catalog needs none today:** its only host tool is QEMU, which is free software (GPL-2.0) installed from Homebrew or your distribution, so `fenpod host install qemu` asks for nothing. The mechanism exists for team catalogs that add tools with a EULA.
 
-| Policy | Behavior |
-|--------|----------|
-| `required_before_install` | `fenpod host install` blocked until accepted |
-| `installer_ui` | After `brew install --cask`, wait for Oracle's GUI — press Enter in the terminal when done |
-| `documented` | Print install URL; you install manually, then `fenpod host status` |
+| `acceptance` | Behavior |
+|--------------|----------|
+| `informational` (default) | Shown by `fenpod host legal show <tool>`; nothing to accept |
+| `required_before_install` | `fenpod host install <tool>` stops until every listed document is accepted |
+| `installer_ui` / `delegated` | Not enforced by Fenpod (the licence step is left to the tool's own installer or package manager) |
 
-Non-interactive: `--accept-license qemu-puel` or `FENPOD_ACCEPT_LICENSES=qemu-puel`.
+Accept on the command line (there is no interactive prompt): `fenpod host install <tool> --accept-license <document-id>` (repeat per document), `--yes` to accept all listed documents, or `FENPOD_ACCEPT_LICENSES=<id>[,<id>…]`. `fenpod host legal accept <tool>` records it without installing. Acceptances are stored in `~/.config/fenpod/acceptances.json`, keyed by tool, document id and catalog digest.
+
+Install providers for host tools: `brew` (formula), `brew_cask`, and `documented` (prints the install URL; you install it yourself, then check with `fenpod host status <tool>`).
 
 Guest installs use **fenpod-agent** guest exec (short paths under `C:\ProgramData\fenpod\scripts\`):
 
@@ -409,5 +414,5 @@ Package entries in the public catalog include `sha256` for Microsoft redistribut
 
 ## Guest agent tasks
 
-Catalog apply uses structured fenpod-agent tasks by default (`fenpod.catalog-plan`, `fenpod.catalog-package`, …). Set `FENPOD_AGENT_TASKS_FALLBACK=1` only if you need PowerShell harness fallback during validation. See [agent ↔ PS migration policy](https://github.com/fenpod/fenpod/blob/main/docs/architecture/agent-ps-migration.md).
+Catalog apply uses structured fenpod-agent tasks by default (`fenpod.catalog-plan`, `fenpod.catalog-package`, …). There is no PowerShell fallback any more (`FENPOD_AGENT_TASKS_FALLBACK` is ignored). See [agent ↔ PS migration policy](https://github.com/fenpod/fenpod/blob/main/docs/architecture/agent-ps-migration.md).
 

@@ -164,7 +164,7 @@ Registered types (`internal/tasks/registry.go`):
 | `fenpod.guest-url-catalog` | async | Fetch manifest from URL and apply packages |
 | `fenpod.software-inventory` | sync | Full v1 inventory JSON (registry, fenpod logs, winget/choco) |
 
-**Host defaults:** guest exec is agent-only; `FENPOD_AGENT_USE_TASKS` is on by default. §18.2 QEMU gate is signed (2026-10-06); PowerShell harness deletion is §18.3 — see [docs/architecture/agent-ps-migration.md](../../docs/architecture/agent-ps-migration.md).
+**Host defaults:** guest exec is agent-only; `FENPOD_AGENT_USE_TASKS` is on by default. The §18.2 QEMU gate is signed (2026-10-06) and the PowerShell orchestration scripts were removed after it (§18.3) — see [docs/architecture/agent-ps-migration.md](../../docs/architecture/agent-ps-migration.md).
 
 ### Payload examples
 

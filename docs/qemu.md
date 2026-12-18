@@ -29,7 +29,7 @@ Install / verify in one step from a checkout: **`./install.sh`** (CLI + host too
 | `FENPOD_HARNESS_ROOT` | Path to the fenpod checkout (guest assets in `packages/windows-vm/`) when the `fenpod` binary runs outside it |
 | `FENPOD_HYPERVISOR` | Must be `qemu` (or unset) |
 | `FENPOD_AGENT_USE_TASKS` | `1` (default when guest exec is agent) — prefer Go structured tasks over PS harness scripts |
-| `FENPOD_AGENT_TASKS_FALLBACK` | `1` (default) — fall back to PowerShell on agent task failure or parity gap; `0` to fail closed |
+| `FENPOD_AGENT_TASKS_FALLBACK` | Ignored: the PowerShell fallback was removed, agent task failures always fail closed |
 | `FENPOD_AGENT_TOKEN` | Override bearer token for agent API (default from provisioning ISO / VM state dir) |
 | `FENPOD_AGENT_BINARY` | Override path to `fenpod-agent.exe` when building provisioning ISO |
 | `FENPOD_SKIP_QEMU_CHECK` | Skips QEMU tool checks in `setup-host` (CI) |
@@ -402,9 +402,11 @@ Or erase wallpaper to transparency in Preview/GIMP; matcher uses pixels with alp
 
 ### CLI
 
+`fenpod install-phase` is a **Fenpod Pro** command; in Community the classifier still runs during `fenpod automate` / `project up`, and `fenpod vm-screenshot` is available.
+
 ```bash
 # Capture a reference after validating the on-screen phase
-fenpod vm-screenshot fenpod-vm-arm64 --label desktop-ref
+fenpod vm-screenshot --vm-name fenpod-vm-arm64 --label desktop-ref
 fenpod install-phase capture-reference \
   --phase desktop \
   --from-screenshot ~/.fenpod/qemu/fenpod-vm-arm64/screenshots/latest.png \
@@ -423,7 +425,7 @@ Logs: ``install-boot.log`` lines like ``install-phase: visual phase=desktop conf
 2. Run a from-scratch install; capture references at each known phase.
 3. Either keep under ``~/.fenpod/install-phase-templates/`` or copy into
    ``share/install-phase-templates/<locale>/<id>/`` and extend ``manifest.yaml``.
-4. Run ``./scripts/run-tests.sh --go-host`` (Go install-phase classifier tests) and ``fenpod install-phase classify --png <capture.png>`` against the captured PNGs.
+4. Run ``./scripts/run-tests.sh --go-host`` (Go install-phase classifier tests) and, with Fenpod Pro, ``fenpod install-phase classify --png <capture.png>`` against the captured PNGs.
 
 ### Manual screenshots (always available)
 
@@ -433,7 +435,7 @@ While classifier work is pending:
 
 ```bash
 # One-shot capture
-fenpod vm-screenshot fenpod-vm-arm64 --label debug
+fenpod vm-screenshot --vm-name fenpod-vm-arm64 --label debug
 
 # During automate, screenshots land automatically under:
 ls -lt ~/.fenpod/qemu/fenpod-vm-arm64/screenshots/
@@ -550,9 +552,9 @@ Even on loopback you pay **encode/decode + protocol** cost. Win11 ARM64 guests w
 
 Existing VMs created before RDP was added pick up the **3389** forward automatically when `launch-spec.json` is loaded (missing rules are merged). Re-run SetupComplete or recreate the VM if Remote Desktop was never enabled in the guest.
 
-## Removed
+## Other hypervisors
 
-QEMU (`drivers/qemu/`, `qemu-system-*` guestcontrol, `runtime.hypervisor: qemu`) is no longer supported.
+QEMU is the only supported hypervisor (`runtime.hypervisor: qemu`, the default). The earlier second backend was removed; any other value is reported as "Only QEMU is supported".
 
 ## Unattended install diagnostics (guest)
 

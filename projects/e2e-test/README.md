@@ -21,7 +21,7 @@ Or explicitly:
 fenpod project validate projects/e2e-test
 ```
 
-The VM name defaults to **`FenpodE2e`** (see `[vm]` in `fenpod.toml`) so it does not clash with the default **`TardocVm`**-style name used elsewhere. Override with **`VM_NAME`** if your harness expects another name.
+The VM name defaults to **`FenpodE2e`** (see `[vm]` in `fenpod.toml`) so it does not clash with the VM of another project. Override with **`VM_NAME`** if your harness expects another name.
 
 ## Local VM e2e (Tier 2 and 3)
 
@@ -36,16 +36,10 @@ Full documentation: **[docs/e2e-local.md](../../docs/e2e-local.md)**.
 **Tier 2 — VM already running (repeatable):**
 
 ```bash
-export FENPOD_PROJECT_DIR="$PWD/projects/e2e-test"
 ./scripts/e2e-qemu-local.sh --skip-vm     # Go CLI gates: guest agent ping, destroy-vm dispatch
 ```
 
-Second and later full-pipeline runs can skip VM creation:
-
-```bash
-./scripts/e2e-qemu-local.sh --skip-vm
-# or: fenpod project up   # starts FenpodE2e when it already exists
-```
+The script works on [`projects/test`](../test/) by default (it needs a `state/target.yaml`, which this fixture does not have). To bring up a VM from this fixture itself, use `fenpod project up --project projects/e2e-test` (VM name `FenpodE2e`).
 
 ## Offline checks (config fixture only)
 

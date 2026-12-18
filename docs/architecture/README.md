@@ -18,7 +18,7 @@ flowchart TB
 
   subgraph guest ["Windows guest VM"]
     AGENT["fenpod-agent :8080"]
-    PS["PowerShell harness"]
+    PS["Specialize scripts, recipes, guest_script"]
   end
 
   subgraph data ["Declarative inputs"]
@@ -34,7 +34,7 @@ flowchart TB
   CLI --> ART
   CLI -->|agent NAT :18080 to :8080| AGENT
   AGENT --> ART
-  AGENT -.->|legacy until section 18.2| PS
+  AGENT -->|runs| PS
 ```
 
 

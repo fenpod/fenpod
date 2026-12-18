@@ -181,7 +181,7 @@ The formula builds the Community binary with Go and pulls **qemu**, **xorriso**,
 FENPOD_VERSION=v0.1.0 ./scripts/release-assets.sh   # all public release assets -> dist/release/
 ```
 
-Live e2e: `./scripts/e2e-qemu-local.sh`. The Microsoft ISO browser fallback drives a locally installed **Chrome/Chromium** via chromedp — **`fenpod image install-browser`** reports which browser it found (`FENPOD_CHROME_PATH` overrides); no Playwright or pip is involved. When Microsoft's bot protection rejects the automated browser, `fenpod image download <id> --interactive` opens a visible Chrome window for the user to complete the picker (Fenpod passively captures the link), and `--manual` opens the user's default browser and asks for the link to be pasted.
+Live e2e: `./scripts/e2e-qemu-local.sh`. When Microsoft's bot protection rejects the direct ISO download, `fenpod image download <id> --manual` opens your default browser and asks for the link to be pasted. **Fenpod Pro** adds a browser fallback that drives a locally installed **Chrome/Chromium** (chromedp; `FENPOD_CHROME_PATH` overrides, **`fenpod image install-browser`** reports which browser it found) and `--interactive`, a visible Chrome window where you complete the picker and Fenpod captures the link.
 
 ---
 
@@ -202,4 +202,4 @@ Install **`qemu-system-x86_64`** or **`qemu-system-aarch64`** from your distribu
 | Remote install needs `git` | Only for the Go-build fallback — use **`--release`**, or clone and run **`./install.sh`**. |
 | `could not locate harness root` | Run from a checkout or **`export FENPOD_HARNESS_ROOT=/path/to/fenpod`**. |
 | QEMU / p7zip missing | **`fenpod setup-host --install`** or re-run **`./install.sh`**, then **`fenpod setup-host`**. |
-| `HTTP Error 404` for catalog / image-manifest URLs | Check **https://fenpod.com/** (private Pages); local **`packages/windows-vm/*.json`** and **`.cache/fenpod/`** still work offline. |
+| `HTTP Error 404` for catalog / image-manifest URLs | Check **https://fenpod.com/** is reachable; local **`packages/windows-vm/*.json`** and **`.cache/fenpod/`** still work offline. |

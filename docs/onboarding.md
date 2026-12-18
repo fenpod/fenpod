@@ -40,11 +40,11 @@ Check these **before** following a track. Skipping a row is the most common reas
 | **Go 1.25+** | Building `fenpod` from a checkout (`./scripts/build-fenpod.sh`, `./install.sh` in a clone) | Not needed when you install a prebuilt release binary (`./install.sh --release` or the curl one-liner). No Python is required anywhere. |
 | **git** | Clone-based install; Go-build fallback of the curl installer | Not required when the curl installer can download a release binary (`install.sh --release`). |
 | **Network** | Clone, release download, Sumex downloads, ISO fetch | Sumex binaries are **your** licence responsibility — see [licenses](licenses.md). |
-| **QEMU 7.2+** | **Mandatory** for tracks **C** and **D** (any VM) | Install on the host before `create-vm` / `project up`. Use **`fenpod host install qemu`** (license prompt + install + verify) or install manually. See [QEMU (mandatory for VMs)](#qemu-mandatory-for-vm-tracks) below. |
+| **QEMU 7.2+** | **Mandatory** for tracks **C** and **D** (any VM) | Needed on the host before `create-vm` / `project up`. `./install.sh` and **`fenpod setup-host --install`** install it when missing, or install it yourself. QEMU is free software (GPL-2.0): there is no licence to accept. See [QEMU (mandatory for VMs)](#qemu-mandatory-for-vm-tracks) below. |
 | **Windows guest ISO** | **Mandatory** for tracks **C** and **D** | Must match **host OS + CPU** (Intel Mac / Linux x86_64 vs Apple Silicon / Linux arm64) and use **Windows 11 Pro** on client SKUs — see **[Windows installation ISO](https://fenpod.com/windows-iso)** (after QEMU, **before** `create-vm` / `automate`). |
 | **Disk / RAM** | VM tracks | Tens of GB for ISO + VM disk; guest RAM per `image-manifest.json`. |
 
-**Platform:** CI covers **Linux** and **macOS** hosts. Developing **on Windows** may work but is not automated in CI.
+**Platform:** macOS and Linux hosts. CI runs the Linux jobs on every pull request and push to `main`; the macOS host tests and the Windows builds of the guest agent run weekly or on demand. Windows is not supported as the *host*.
 
 ### QEMU (mandatory for VM tracks)
 
@@ -58,12 +58,12 @@ Fenpod is built around **QEMU**. For any workflow that creates or drives a Windo
    ```
    Use `--skip-host-tools` only for CI/offline.
 2. **Already have `fenpod`:** `fenpod setup-host --install` (brew / apt / dnf / pacman for missing packages).
-3. **License-guided QEMU only** (optional alternative):
+3. **QEMU only** (optional alternative):
    ```bash
-   fenpod host legal show qemu
-   fenpod host install qemu     # accept → install → verify qemu-system-*
+   fenpod host status qemu      # is it installed, which version
+   fenpod host install qemu     # macOS: brew install qemu; Linux: prints the install page
    ```
-   On **macOS with Homebrew**, the catalog may use `brew install --cask qemu` after you accept the license. Oracle’s installer may still show a **GUI license step** — complete it, then press **Enter** in the terminal.
+   On Linux, `fenpod setup-host --install` is the command that installs the distribution packages. QEMU is free software (GPL-2.0): there is no licence to accept.
 4. Confirm **`qemu-system-* --version`** in a new shell.
 
 | Host | Typical install |
@@ -103,7 +103,7 @@ fenpod quickstart                # writes the project + state (no VM yet)
 fenpod project up --from-scratch # downloads the ISO, installs Windows unattended, starts the guest agent
 ```
 
-The wizard **offers QEMU install** when needed (license prompt first). Skip with `--skip-host-tools` or use `--install-host-tools` / `--yes` in scripts.
+The wizard checks the host tools (the same checks as `fenpod setup-host`) and tells you what is missing; it installs nothing. Install missing tools with `fenpod setup-host --install`. `--skip-host-tools` skips the QEMU check, and `--yes` (`-y`) takes the defaults without prompting, for scripts.
 
 Non-interactive (CI / state file only):
 
@@ -111,15 +111,15 @@ Non-interactive (CI / state file only):
 fenpod quickstart /path/to/workspace --yes --template dev-minimal --skip-vm --skip-host-tools
 ```
 
-Full dev desktop with catalog QEMU install (non-interactive license + install), then the VM:
+Host tools first, then the project and the VM, without prompts:
 
 ```bash
-fenpod host install qemu --yes --accept-license qemu-puel
-fenpod quickstart . --yes --template dev-minimal --skip-host-tools
+fenpod setup-host --install
+fenpod quickstart . --yes --template dev-minimal
 fenpod project up --from-scratch
 ```
 
-The wizard runs `doctor`-style checks, `fenpod update`, writes `fenpod.toml`, initializes state (`win11pro` + `bundle:dev-desktop` or Sumex stack), and plans resolution. It never creates a VM: run `fenpod project up --from-scratch` next.
+The wizard runs the host checks, then writes `fenpod.toml` and `state/target.yaml` (image `win11pro`; for the default `dev-minimal` goal: `bundle:windows-app-testing`, PowerShell 7 and Windows Terminal). It never creates a VM: run `fenpod project up --from-scratch` next.
 
 ---
 
@@ -170,10 +170,10 @@ These terms appear in later steps and in **`fenpod manual`**.
 | **Workspace** | Your application tree. Often the **same directory** as the harness when you work in-repo; can be **separate** with **`fenpod.toml`** + dual shares. |
 | **`fenpod.toml`** | Project file at the **workspace root**: harness path, workspace path, VM name, deploy steps. **Not** the same as JSON validator-state files. |
 | **`automate`** | Legacy one-shot pipeline: ISO → VM → optional profile-specific steps. **Prefer** `fenpod project up --project … --apply-guest` when using `state/target.yaml`. |
-| **`setup-host`** | Host checklist: tools, manifests, agent binary — **requires QEMU on PATH for VM work** (verifies `qemu-system-*`; does **not** install QEMU). |
-| **`FENPOD_*` env vars** | Optional overrides (share name, NAT ports, profile). Short prefix only — see [defaults in BRANDING.md](https://github.com/fenpod/fenpod/blob/main/docs/BRANDING.md#defaults-tardoc-focused-not-product-names). |
+| **`setup-host`** | Host checklist: tools, manifests, agent binary — **requires QEMU on PATH for VM work** (verifies `qemu-system-*`; with `--install` it installs missing QEMU / xorriso / p7zip through brew, apt, dnf or pacman). |
+| **`FENPOD_*` env vars** | Optional overrides (share name, NAT ports, profile). Short prefix only — see [defaults in BRANDING.md](https://github.com/fenpod/fenpod/blob/main/docs/BRANDING.md#defaults). |
 | **Three “state” ideas** | (1) **`fenpod.toml`** + **`state/target.yaml`** = desired stack (catalog aliases, `install:` specs). (2) **JSON state files** = `validate-state` / `plan-state` / `apply-state`. (3) **`.cache/fenpod/last-run.json`** = apply bookkeeping. |
-| **Public catalog** | **`fenpod-catalog.json`** on GitHub Pages (signed `.sig`, APT-style **`catalog source`** overlays). See **[Fenpod catalog](https://fenpod.com/catalog)**. |
+| **Public catalog** | **`fenpod-catalog.json`** served from <https://fenpod.com> (signed `.sig`, APT-style **`catalog source`** overlays). See **[Fenpod catalog](https://fenpod.com/catalog)**. |
 
 ### Host verification steps (`fenpod project verify`)
 
@@ -239,13 +239,13 @@ These terms appear in later steps and in **`fenpod manual`**.
 
 ## Local VM end-to-end testing (e2e)
 
-**Goal:** Prove the full Fenpod pipeline on **your machine** (QEMU + Windows guest). This is **not** run on GitHub PR CI — see [e2e-local.md](e2e-local.md).
+**Goal:** Prove the full Fenpod pipeline on **your machine** (QEMU + Windows guest). This is **not** run in GitHub CI — see [e2e-local.md](e2e-local.md).
 
 | Tier | When | Command |
 |------|------|---------|
 | **1** | Every commit / CI | `./scripts/run-tests.sh` (Go only, no VM) |
 | **2** | VM already running | `./scripts/e2e-qemu-local.sh --skip-vm` (Go CLI gates: guest agent ping, destroy-vm dispatch) |
-| **3** | First-time or full rebuild | `./scripts/e2e-qemu-local.sh` (uses [`projects/e2e-test/`](https://github.com/fenpod/fenpod/tree/main/projects/e2e-test), VM name **`FenpodE2e`**) |
+| **3** | First-time or full rebuild | `./scripts/e2e-qemu-local.sh` (uses [`projects/test/`](https://github.com/fenpod/fenpod/tree/main/projects/test) unless `FENPOD_PROJECT_DIR` points elsewhere) |
 
 After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for a faster Tier 2 gate. Prerequisites match **Track D** below (QEMU + correct Windows ISO).
 
@@ -386,7 +386,7 @@ After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for 
    ```bash
    fenpod project up --project projects/dev-minimal --from-scratch
    ```
-   Or: `FENPOD_PROFILE=dev-minimal fenpod automate --from-scratch`.
+   Or the one-shot pipeline without a project: `fenpod automate --from-scratch`.
 
 4. **After the guest is up**, optional guest recipes:
    ```bash
@@ -397,7 +397,7 @@ After the first Tier 3 run, use **`./scripts/e2e-qemu-local.sh --skip-vm`** for 
 
 ### You are done when
 
-- VM boots and the shared folder is visible in the guest (`http://10.0.2.2:18765/harness` — artifact HTTP in [BRANDING.md — defaults](https://github.com/fenpod/fenpod/blob/main/docs/BRANDING.md#defaults-tardoc-focused-not-product-names)).
+- VM boots and the shared folder is visible in the guest (`http://10.0.2.2:18765/harness` — artifact HTTP in [BRANDING.md — defaults](https://github.com/fenpod/fenpod/blob/main/docs/BRANDING.md#defaults)).
 
 ### Next
 
