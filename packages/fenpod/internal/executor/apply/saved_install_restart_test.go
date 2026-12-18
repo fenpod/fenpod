@@ -248,3 +248,102 @@ func TestEnsurePostInstallRestartSavesOnlyFreshInstalls(t *testing.T) {
 		}
 	})
 }
+
+// softwareSaveHarness adds the agent client and the ready wait to the VM fakes.
+func softwareSaveHarness(t *testing.T, h *savedInstallHarness, store ext.InstalledDiskCache, vmDir string, waitErr error) {
+	t.Helper()
+	h.install(t, store, vmDir)
+	pc, pw := postSetupAgentClient, postSetupWaitReady
+	t.Cleanup(func() { postSetupAgentClient, postSetupWaitReady = pc, pw })
+	postSetupAgentClient = func(string) (agent.Client, error) { return agent.Client{}, nil }
+	postSetupWaitReady = func(*agent.Client, string) error {
+		h.order = append(h.order, "wait-ready")
+		return waitErr
+	}
+}
+
+func TestSaveInstalledSoftwareOrderAndRequest(t *testing.T) {
+	vmDir := t.TempDir()
+	h := &savedInstallHarness{vmState: qemu.VMPoweroff}
+	store := &fakeInstallStore{wanted: true}
+	store.onSave = func(req ext.InstalledDiskRequest) {
+		h.order = append(h.order, "save")
+		if req.SoftwareFingerprint != "plan-a" || req.InstallFingerprint != "fp" {
+			t.Fatalf("saved under the wrong identity: %+v", req)
+		}
+	}
+	softwareSaveHarness(t, h, store, vmDir, nil)
+	saved, err := SaveInstalledSoftware(vmDir, " plan-a ")
+	if err != nil || !saved {
+		t.Fatalf("saved=%v err=%v", saved, err)
+	}
+	if got := strings.Join(h.order, ","); got != "shutdown,reap,save,start,wait-ready" {
+		t.Fatalf("order %s", got)
+	}
+}
+
+func TestSaveInstalledSoftwareLeavesTheVMAlone(t *testing.T) {
+	vmDir := t.TempDir()
+	cases := map[string]func(h *savedInstallHarness) (ext.InstalledDiskCache, string){
+		"no fingerprint": func(*savedInstallHarness) (ext.InstalledDiskCache, string) {
+			return &fakeInstallStore{wanted: true}, ""
+		},
+		"already saved": func(*savedInstallHarness) (ext.InstalledDiskCache, string) {
+			return &fakeInstallStore{wanted: false}, "plan-a"
+		},
+		"no store at all": func(*savedInstallHarness) (ext.InstalledDiskCache, string) { return nil, "plan-a" },
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := &savedInstallHarness{vmState: qemu.VMPoweroff}
+			store, fp := setup(h)
+			softwareSaveHarness(t, h, store, vmDir, nil)
+			if store == nil {
+				postSetupInstallStore = func() ext.InstalledDiskCache { return nil }
+			}
+			saved, err := SaveInstalledSoftware(vmDir, fp)
+			if saved || err != nil || len(h.order) != 0 {
+				t.Fatalf("saved=%v err=%v touched=%v", saved, err, h.order)
+			}
+		})
+	}
+	t.Run("windows will not shut down", func(t *testing.T) {
+		h := &savedInstallHarness{gracefulErr: vmstop.ErrTimeout, vmState: qemu.VMRunning}
+		store := &fakeInstallStore{wanted: true}
+		softwareSaveHarness(t, h, store, vmDir, nil)
+		saved, err := SaveInstalledSoftware(vmDir, "plan-a")
+		if saved || err != nil || store.saves != 0 || strings.Join(h.order, ",") != "shutdown" {
+			t.Fatalf("a running Windows must be left running: saved=%v err=%v order=%v", saved, err, h.order)
+		}
+	})
+}
+
+func TestSaveInstalledSoftwareFailures(t *testing.T) {
+	vmDir := t.TempDir()
+	t.Run("save fails: VM still comes back", func(t *testing.T) {
+		h := &savedInstallHarness{vmState: qemu.VMPoweroff}
+		store := &fakeInstallStore{wanted: true, saveErr: errors.New("disk full")}
+		softwareSaveHarness(t, h, store, vmDir, nil)
+		saved, err := SaveInstalledSoftware(vmDir, "plan-a")
+		if err != nil || !saved {
+			t.Fatalf("a failed save must not fail the build: saved=%v err=%v", saved, err)
+		}
+		if got := strings.Join(h.order, ","); got != "shutdown,reap,start,wait-ready" {
+			t.Fatalf("order %s", got)
+		}
+	})
+	t.Run("VM does not come back: error", func(t *testing.T) {
+		h := &savedInstallHarness{vmState: qemu.VMPoweroff}
+		softwareSaveHarness(t, h, &fakeInstallStore{wanted: true}, vmDir, errors.New("agent not ready"))
+		if _, err := SaveInstalledSoftware(vmDir, "plan-a"); err == nil || !strings.Contains(err.Error(), "agent not ready") {
+			t.Fatalf("err=%v", err)
+		}
+	})
+	t.Run("VM does not start: error", func(t *testing.T) {
+		h := &savedInstallHarness{vmState: qemu.VMPoweroff, startErr: errors.New("qemu missing")}
+		softwareSaveHarness(t, h, &fakeInstallStore{wanted: true}, vmDir, nil)
+		if _, err := SaveInstalledSoftware(vmDir, "plan-a"); err == nil {
+			t.Fatal("a VM that does not start again is an error")
+		}
+	})
+}

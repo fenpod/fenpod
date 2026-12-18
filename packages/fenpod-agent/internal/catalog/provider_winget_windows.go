@@ -34,6 +34,7 @@ func wingetInstall(ctx context.Context, install InstallSpec, log func(string), p
 	if err := ensureWingetMsStoreTrust(ctx, wingetExe, log); err != nil {
 		log("WARN: " + err.Error())
 	}
+	ensureWingetDirectDownloader(ctx, wingetExe, log)
 
 	if wingetExe == "" {
 		if pkg == "Microsoft.AppInstaller" && appInstallerPresent() {

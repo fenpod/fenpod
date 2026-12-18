@@ -212,6 +212,11 @@ type InstalledDiskRequest struct {
 	// Arch is the guest architecture (amd64, arm64); Firmware the firmware image.
 	Arch     string
 	Firmware string
+	// SoftwareFingerprint identifies the software installed on top of Windows
+	// (the catalog plan and the scripts it runs). Empty means Windows alone. A
+	// store keeps the two apart: a disk saved with software is only handed out
+	// for a request with the same fingerprint.
+	SoftwareFingerprint string
 }
 
 // InstalledDiskCache keeps a finished Windows install so that building the same

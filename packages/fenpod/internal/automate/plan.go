@@ -65,6 +65,8 @@ type Result struct {
 	FreshInstall bool `json:"fresh_install,omitempty"`
 	// RestoredInstall: this run created the VM from a saved Windows install.
 	RestoredInstall bool `json:"restored_install,omitempty"`
+	// RestoredSoftware: that saved install already held the project's software.
+	RestoredSoftware bool `json:"restored_software,omitempty"`
 }
 
 type Options struct {
@@ -102,6 +104,9 @@ type Options struct {
 	Sleep func(time.Duration)
 	// NoSavedInstall forces Windows Setup to run even when a saved install exists.
 	NoSavedInstall bool
+	// SoftwareFingerprint identifies the software this run will install; a VM
+	// saved with exactly that software is preferred over Windows alone.
+	SoftwareFingerprint string
 	// InstalledDisks overrides the registered saved-install store (tests).
 	InstalledDisks ext.InstalledDiskCache
 }
@@ -385,12 +390,13 @@ func runCreateVM(opts *Options, res *Result) (StepStatus, string, error) {
 		if spec.VMName == "" {
 			spec.VMName = opts.VMName
 		}
-		restored, msg, err := restoreSavedInstall(opts, spec, vmDir)
+		restored, withSoftware, msg, err := restoreSavedInstall(opts, spec, vmDir)
 		if err != nil {
 			return StepFailed, "", err
 		}
 		if restored {
 			res.RestoredInstall = true
+			res.RestoredSoftware = withSoftware
 			return StepOK, msg, nil
 		}
 		created, err := opts.CreateVM(spec)
@@ -423,7 +429,20 @@ var (
 // (same Windows media, answer file, first-boot files, disk size and firmware).
 // restored=false means Setup must run and vmDir holds no disk. An error means the
 // saved install was put in place but the VM could not be started from it.
-func restoreSavedInstall(opts *Options, spec qemu.CreateVmSpec, vmDir string) (restored bool, msg string, err error) {
+func restoreSavedInstall(opts *Options, spec qemu.CreateVmSpec, vmDir string) (restored, withSoftware bool, msg string, err error) {
+	// A VM saved with this project's software comes first; Windows alone is the
+	// fallback, and Windows Setup the last resort.
+	if sw := strings.TrimSpace(opts.SoftwareFingerprint); sw != "" {
+		restored, msg, err = restoreSavedInstallLevel(opts, spec, vmDir, sw)
+		if restored || err != nil {
+			return restored, restored, msg, err
+		}
+	}
+	restored, msg, err = restoreSavedInstallLevel(opts, spec, vmDir, "")
+	return restored, false, msg, err
+}
+
+func restoreSavedInstallLevel(opts *Options, spec qemu.CreateVmSpec, vmDir, software string) (restored bool, msg string, err error) {
 	if opts.NoSavedInstall {
 		return false, "", nil
 	}
@@ -438,9 +457,12 @@ func restoreSavedInstall(opts *Options, spec qemu.CreateVmSpec, vmDir string) (r
 	if !ok {
 		return false, "", nil
 	}
+	req.SoftwareFingerprint = software
 	got, detail, rerr := store.Restore(req)
 	if rerr != nil || !got {
-		if rerr != nil {
+		if rerr != nil && software != "" {
+			fmt.Fprintf(os.Stderr, "Saved VM with software not used (%v)\n", rerr)
+		} else if rerr != nil {
 			fmt.Fprintf(os.Stderr, "Saved Windows install not used (%v): running Windows Setup\n", rerr)
 		}
 		// Setup needs an empty slot: no half-restored disk may stay behind.

@@ -267,3 +267,39 @@ func ensureWingetMsStoreTrust(ctx context.Context, wingetExe string, log func(st
 	}
 	return os.WriteFile(marker, []byte("ok\n"), 0o644)
 }
+
+var (
+	wingetDownloaderOnce sync.Once
+)
+
+// ensureWingetDirectDownloader makes the service account's winget download
+// installers directly instead of through Delivery Optimization (see
+// wingetDirectDownloader). Once per agent run; a failure only costs speed.
+func ensureWingetDirectDownloader(ctx context.Context, wingetExe string, log func(string)) {
+	value, manage := wingetDownloaderChoice(os.Getenv("FENPOD_WINGET_DOWNLOADER"))
+	if !manage || strings.TrimSpace(wingetExe) == "" {
+		return
+	}
+	wingetDownloaderOnce.Do(func() {
+		exportCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(exportCtx, wingetExe, "settings", "export").Output()
+		if err != nil {
+			log("winget: could not read the settings location (" + err.Error() + ") — keeping the default downloader")
+			return
+		}
+		path := wingetSettingsFileFromExport(string(out))
+		if path == "" {
+			return
+		}
+		force := strings.TrimSpace(os.Getenv("FENPOD_WINGET_DOWNLOADER")) != ""
+		changed, err := applyWingetDownloader(path, value, force)
+		if err != nil {
+			log("winget: could not set the downloader in " + path + ": " + err.Error())
+			return
+		}
+		if changed {
+			log("winget: downloads use the direct downloader (" + value + ") instead of Delivery Optimization")
+		}
+	})
+}

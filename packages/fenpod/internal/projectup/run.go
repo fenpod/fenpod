@@ -94,6 +94,9 @@ func collectTimings(res Result) []timing.Phase {
 		if st.ID == "create-vm" && res.Automate.RestoredInstall {
 			name = "Copy the saved Windows install and start the VM"
 		}
+		if st.ID == "create-vm" && res.Automate.RestoredSoftware {
+			name = "Copy the saved VM (Windows and software) and start it"
+		}
 		out = append(out, timing.Phase{Name: name, Seconds: st.Seconds})
 	}
 	out = append(out, res.extraTimings...)
@@ -193,16 +196,24 @@ func run(opts Options) Result {
 			fmt.Fprintf(os.Stderr, "VM size: %d processors, %d MB memory (%s)\n", size.CPUs, size.MemoryMB, why)
 		}
 	}
+	// With a saved-install store, a VM saved with exactly this run's software is
+	// the fastest start: work out what that software is before the VM exists.
+	softwareFP := ""
+	if opts.ApplyGuest && !opts.VMOnly && !opts.DryRun && !opts.NoSavedInstall &&
+		installcache.Store() != nil && len(env.GuestScriptOnlyPackageIDs()) == 0 {
+		softwareFP = softwareFingerprint(proj, opts.PlanPath, true)
+	}
 	auto := automate.Run(automate.Options{
-		DryRun:         opts.DryRun,
-		FromScratch:    opts.FromScratch,
-		ConfirmDestroy: opts.ConfirmDestroy,
-		SkipCreate:     opts.SkipCreate,
-		ProjectDir:     opts.ProjectDir,
-		HarnessRoot:    opts.HarnessRoot,
-		VMName:         opts.VMName,
-		CreateSpec:     createSpec,
-		NoSavedInstall: opts.NoSavedInstall,
+		SoftwareFingerprint: softwareFP,
+		DryRun:              opts.DryRun,
+		FromScratch:         opts.FromScratch,
+		ConfirmDestroy:      opts.ConfirmDestroy,
+		SkipCreate:          opts.SkipCreate,
+		ProjectDir:          opts.ProjectDir,
+		HarnessRoot:         opts.HarnessRoot,
+		VMName:              opts.VMName,
+		CreateSpec:          createSpec,
+		NoSavedInstall:      opts.NoSavedInstall,
 	})
 	res.Automate = auto
 	if !auto.OK {
@@ -288,6 +299,30 @@ func run(opts Options) Result {
 		return res
 	}
 
+	// Keep the VM as it is now, Windows plus the catalog software, for rebuilds
+	// that ask for the same software. Only for a VM whose whole history is this
+	// run: Windows installed or restored here, then the full plan.
+	pristine := auto.FreshInstall || (auto.RestoredInstall && !auto.RestoredSoftware)
+	if pristine && !opts.DryRun && !opts.NoSavedInstall && len(onlyIDs) == 0 &&
+		guestApply.Status == "guest_ok" && installcache.Store() != nil {
+		if fp := softwareFingerprint(proj, planPath, false); fp != "" {
+			rec := timing.Start()
+			saved, err := apply.SaveInstalledSoftware(auto.VMDir, fp)
+			if saved {
+				rec.Mark("Save the VM with its software for later rebuilds")
+				guestApply.Timings = append(guestApply.Timings, rec.Phases()...)
+			}
+			if err != nil {
+				pub.Fail(err.Error())
+				res.OK = false
+				res.Status = "save_software_restart_failed"
+				res.Message = err.Error()
+				res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+				return res
+			}
+		}
+	}
+
 	// guest_script / agent_task / agent_upgrade / guest_url_catalog (billing-dev bulk)
 	if proj != nil {
 		pkgs, resolveErr := guest.ResolveStatePackages(proj, "")
@@ -350,6 +385,39 @@ func run(opts Options) Result {
 
 func FormatText(res Result) string {
 	return fmt.Sprintf("project up %s ok=%v automate=%s", res.Status, res.OK, res.Automate.Status)
+}
+
+// softwareFingerprint identifies the software the catalog plan installs ("" when
+// that cannot be told: nothing is then kept or reused by software). sync builds
+// the plan from the project first, as the apply step does later.
+func softwareFingerprint(proj *project.Project, planPath string, sync bool) string {
+	if planPath == "" && proj != nil {
+		if sync {
+			synced, _, err := guest.SyncGuestCatalogPlan(guest.SyncPlanOptions{Project: proj, PreferRemote: true})
+			if err != nil {
+				return "" // the apply step reports plan problems
+			}
+			planPath = synced
+		} else {
+			planPath = guest.HostCatalogPlanPath(proj, proj.HarnessRoot)
+		}
+	}
+	if planPath == "" {
+		return ""
+	}
+	plan, err := apply.LoadGuestCatalogPlanFile(planPath)
+	if err != nil {
+		return ""
+	}
+	root := ""
+	if proj != nil {
+		root = proj.HarnessRoot
+	}
+	fp, err := guest.SoftwareFingerprint(plan, proj, root)
+	if err != nil {
+		return ""
+	}
+	return fp
 }
 
 // resourceProfile reads runtime.resource_profile from the project's state file

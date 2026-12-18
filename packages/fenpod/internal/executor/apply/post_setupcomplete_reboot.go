@@ -13,6 +13,7 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/agent"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/deployprogress"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/env"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/ext"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/installcache"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu/phase"
@@ -42,6 +43,8 @@ var (
 	postSetupInspectVM     = qemu.InspectVM
 	postSetupConfirmDisk   = qemu.ConfirmDiskOnlyHandoff
 	postSetupMarkMediaGone = qemu.MarkInstallMediaGone
+	postSetupAgentClient   = agent.ClientForVMDir
+	postSetupWaitReady     = waitGuestAfterPostSetupCompleteReboot
 )
 
 const postSetupCompleteRebootMarker = "post-setupcomplete-reboot.json"
@@ -199,13 +202,37 @@ func saveInstallDuringRestart(vmDir, marker string, issuedAt time.Time) (handled
 	if !ok || !store.Wanted(req) {
 		return false, nil
 	}
-	fmt.Fprintln(os.Stderr, "Saving this Windows install so the next rebuild can skip Windows Setup: shutting Windows down…")
+	return stopSaveStart(vmDir, req, store, saveStep{
+		announce: "Saving this Windows install so the next rebuild can skip Windows Setup: shutting Windows down…",
+		phase:    "saving the Windows install (clean shutdown)",
+		what:     "Windows install",
+		// Written before saving: a VM restored from this install must also wait for
+		// Windows to settle after its first start, and must not be restarted again.
+		beforeSave: func() error {
+			return writePostSetupCompleteRebootMarker(marker, issuedAt.Format(time.RFC3339), time.Time{})
+		},
+	})
+}
+
+// saveStep words one stop-save-start cycle and may prepare the VM folder just
+// before the disk is saved.
+type saveStep struct {
+	announce, phase, what string
+	beforeSave            func() error
+}
+
+// stopSaveStart shuts Windows down cleanly, hands the disk to the store and
+// starts the VM again. handled=false means the VM was left running untouched
+// (Windows would not shut down). A failed save is only a warning: the VM is
+// started either way.
+func stopSaveStart(vmDir string, req ext.InstalledDiskRequest, store ext.InstalledDiskCache, step saveStep) (handled bool, err error) {
+	fmt.Fprintln(os.Stderr, step.announce)
 	if pub := deployprogress.Active(); pub != nil {
-		pub.BeginPhase(deployprogress.PhasePostSetupReboot, "saving the Windows install (clean shutdown)")
+		pub.BeginPhase(deployprogress.PhasePostSetupReboot, step.phase)
 	}
 	if _, gerr := postSetupGracefulStop(req.VMName, vmstop.Options{Timeout: env.GuestShutdownTimeout()}); gerr != nil {
 		if _, state, ierr := postSetupInspectVM(req.VMName); ierr != nil || state == qemu.VMRunning {
-			fmt.Fprintf(os.Stderr, "Windows did not shut down cleanly (%v): install not saved, restarting the usual way\n", gerr)
+			fmt.Fprintf(os.Stderr, "Windows did not shut down cleanly (%v): %s not saved\n", gerr, step.what)
 			return false, nil
 		}
 	}
@@ -213,12 +240,14 @@ func saveInstallDuringRestart(vmDir, marker string, issuedAt time.Time) (handled
 	if err := postSetupStopVM(req.VMName, false); err != nil {
 		return false, fmt.Errorf("stop VM %s after shutdown: %w", req.VMName, err)
 	}
-	// Written before saving: a VM restored from this install must also wait for
-	// Windows to settle after its first start, and must not be restarted again.
-	if err := writePostSetupCompleteRebootMarker(marker, issuedAt.Format(time.RFC3339), time.Time{}); err != nil {
-		fmt.Fprintf(os.Stderr, "WARN: restart marker not written (%v): install not saved\n", err)
+	var prepErr error
+	if step.beforeSave != nil {
+		prepErr = step.beforeSave()
+	}
+	if prepErr != nil {
+		fmt.Fprintf(os.Stderr, "WARN: %s not saved: %v\n", step.what, prepErr)
 	} else if msg, serr := store.Save(req); serr != nil {
-		fmt.Fprintf(os.Stderr, "WARN: Windows install not saved: %v\n", serr)
+		fmt.Fprintf(os.Stderr, "WARN: %s not saved: %v\n", step.what, serr)
 	} else if msg != "" {
 		fmt.Fprintln(os.Stderr, msg)
 	}
@@ -232,6 +261,49 @@ func saveInstallDuringRestart(vmDir, marker string, issuedAt time.Time) (handled
 	}
 	if err := postSetupRestoreRebootAction(vmDir); err != nil {
 		fmt.Fprintf(os.Stderr, "WARN: restore reboot action after restart: %v\n", err)
+	}
+	return true, nil
+}
+
+// SaveInstalledSoftware keeps this VM, with the software just installed on it,
+// so that a rebuild asking for the same software starts from here. It shuts
+// Windows down, saves the disk, starts the VM and waits until it is ready again.
+//
+// Call it only for a VM whose whole history is known to this run: Windows
+// installed or restored by it, then exactly the plan behind softwareFingerprint.
+// saved=false with a nil error means nothing was done (no store, already saved,
+// or Windows would not shut down) and the VM is running as before.
+func SaveInstalledSoftware(vmDir, softwareFingerprint string) (saved bool, err error) {
+	softwareFingerprint = strings.TrimSpace(softwareFingerprint)
+	if softwareFingerprint == "" || strings.TrimSpace(vmDir) == "" {
+		return false, nil
+	}
+	store := postSetupInstallStore()
+	if store == nil {
+		return false, nil
+	}
+	req, ok := postSetupInstallReq(vmDir)
+	if !ok {
+		return false, nil
+	}
+	req.SoftwareFingerprint = softwareFingerprint
+	if !store.Wanted(req) {
+		return false, nil
+	}
+	client, err := postSetupAgentClient(vmDir)
+	if err != nil {
+		return false, nil // cannot wait for the restart: leave the VM alone
+	}
+	handled, err := stopSaveStart(vmDir, req, store, saveStep{
+		announce: "Saving this VM with its software installed, so the next rebuild can start from here: shutting Windows down…",
+		phase:    "saving the VM with its software (clean shutdown)",
+		what:     "VM with its software",
+	})
+	if err != nil || !handled {
+		return false, err
+	}
+	if err := postSetupWaitReady(&client, vmDir); err != nil {
+		return true, fmt.Errorf("after saving the VM with its software: %w", err)
 	}
 	return true, nil
 }

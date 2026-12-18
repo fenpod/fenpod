@@ -75,7 +75,7 @@ func TestRestoreSavedInstallStartsFromDisk(t *testing.T) {
 		return true, "Reusing the Windows install saved 2 days ago", os.WriteFile(req.DiskPath, []byte("disk"), 0o644)
 	}}
 	opts.InstalledDisks = store
-	restored, msg, err := restoreSavedInstall(opts, spec, vmDir)
+	restored, _, msg, err := restoreSavedInstall(opts, spec, vmDir)
 	if err != nil || !restored {
 		t.Fatalf("restored=%v err=%v", restored, err)
 	}
@@ -103,7 +103,7 @@ func TestRestoreSavedInstallFallsBackToSetup(t *testing.T) {
 	t.Run("nothing saved", func(t *testing.T) {
 		opts, spec, vmDir, calls := savedInstallFixture(t)
 		opts.InstalledDisks = &fakeDisks{restore: func(ext.InstalledDiskRequest) (bool, string, error) { return false, "", nil }}
-		if restored, _, err := restoreSavedInstall(opts, spec, vmDir); restored || err != nil {
+		if restored, _, _, err := restoreSavedInstall(opts, spec, vmDir); restored || err != nil {
 			t.Fatalf("restored=%v err=%v", restored, err)
 		}
 		if len(*calls) != 0 {
@@ -116,7 +116,7 @@ func TestRestoreSavedInstallFallsBackToSetup(t *testing.T) {
 			_ = os.WriteFile(req.DiskPath, []byte("half"), 0o644)
 			return false, "", errors.New("copy failed")
 		}}
-		if restored, _, err := restoreSavedInstall(opts, spec, vmDir); restored || err != nil {
+		if restored, _, _, err := restoreSavedInstall(opts, spec, vmDir); restored || err != nil {
 			t.Fatalf("restored=%v err=%v", restored, err)
 		}
 		if _, err := os.Stat(filepath.Join(vmDir, "vm1.qcow2")); !os.IsNotExist(err) {
@@ -131,7 +131,7 @@ func TestRestoreSavedInstallFallsBackToSetup(t *testing.T) {
 		store := &fakeDisks{restore: func(ext.InstalledDiskRequest) (bool, string, error) { return true, "x", nil }}
 		opts.InstalledDisks = store
 		opts.NoSavedInstall = true
-		if restored, _, _ := restoreSavedInstall(opts, spec, vmDir); restored || len(store.restoreReq) != 0 {
+		if restored, _, _, _ := restoreSavedInstall(opts, spec, vmDir); restored || len(store.restoreReq) != 0 {
 			t.Fatal("--no-saved-install must not even ask the store")
 		}
 	})
@@ -140,7 +140,7 @@ func TestRestoreSavedInstallFallsBackToSetup(t *testing.T) {
 		prev := ext.GetInstalledDiskCache()
 		ext.RegisterInstalledDiskCache(nil)
 		t.Cleanup(func() { ext.RegisterInstalledDiskCache(prev) })
-		if restored, _, err := restoreSavedInstall(opts, spec, vmDir); restored || err != nil {
+		if restored, _, _, err := restoreSavedInstall(opts, spec, vmDir); restored || err != nil {
 			t.Fatalf("restored=%v err=%v", restored, err)
 		}
 	})
@@ -155,8 +155,64 @@ func TestRestoreSavedInstallStartFailureIsReported(t *testing.T) {
 		return true, "reusing", os.WriteFile(req.DiskPath, []byte("disk"), 0o644)
 	}}
 	opts.StartVM = func(string) (string, error) { return "", errors.New("qemu exited") }
-	_, _, err := restoreSavedInstall(opts, spec, vmDir)
+	_, _, _, err := restoreSavedInstall(opts, spec, vmDir)
 	if err == nil || !strings.Contains(err.Error(), "FENPOD_INSTALLED_DISK_CACHE=0") {
 		t.Fatalf("want an error that says how to reinstall, got %v", err)
+	}
+}
+
+func TestRestorePrefersAVMSavedWithTheSameSoftware(t *testing.T) {
+	if _, err := qemu.DetectLaunchProfile(); err != nil {
+		t.Skip("no supported host profile: ", err)
+	}
+	// Saved with this software: used, and Windows alone is not even asked for.
+	opts, spec, vmDir, _ := savedInstallFixture(t)
+	opts.SoftwareFingerprint = "plan-a"
+	store := &fakeDisks{restore: func(req ext.InstalledDiskRequest) (bool, string, error) {
+		return true, "Reusing the VM", os.WriteFile(req.DiskPath, []byte("disk+software"), 0o644)
+	}}
+	opts.InstalledDisks = store
+	restored, withSoftware, _, err := restoreSavedInstall(opts, spec, vmDir)
+	if err != nil || !restored || !withSoftware {
+		t.Fatalf("restored=%v withSoftware=%v err=%v", restored, withSoftware, err)
+	}
+	if len(store.restoreReq) != 1 || store.restoreReq[0].SoftwareFingerprint != "plan-a" {
+		t.Fatalf("requests: %+v", store.restoreReq)
+	}
+
+	// Nothing saved with this software: fall back to Windows alone.
+	opts, spec, vmDir, _ = savedInstallFixture(t)
+	opts.SoftwareFingerprint = "plan-b"
+	store = &fakeDisks{restore: func(req ext.InstalledDiskRequest) (bool, string, error) {
+		if req.SoftwareFingerprint != "" {
+			return false, "", nil
+		}
+		return true, "Reusing the Windows install", os.WriteFile(req.DiskPath, []byte("disk"), 0o644)
+	}}
+	opts.InstalledDisks = store
+	restored, withSoftware, _, err = restoreSavedInstall(opts, spec, vmDir)
+	if err != nil || !restored || withSoftware {
+		t.Fatalf("restored=%v withSoftware=%v err=%v", restored, withSoftware, err)
+	}
+	if len(store.restoreReq) != 2 || store.restoreReq[0].SoftwareFingerprint != "plan-b" || store.restoreReq[1].SoftwareFingerprint != "" {
+		t.Fatalf("software first, then Windows alone: %+v", store.restoreReq)
+	}
+
+	// An unusable save with software (too old, half copied) must not block Windows alone.
+	opts, spec, vmDir, _ = savedInstallFixture(t)
+	opts.SoftwareFingerprint = "plan-c"
+	store = &fakeDisks{restore: func(req ext.InstalledDiskRequest) (bool, string, error) {
+		if req.SoftwareFingerprint != "" {
+			_ = os.WriteFile(req.DiskPath, []byte("half"), 0o644)
+			return false, "", errors.New("it is 9 days old (limit 7)")
+		}
+		if _, err := os.Stat(req.DiskPath); err == nil {
+			t.Fatal("a half-restored disk was left in the VM slot")
+		}
+		return true, "Reusing the Windows install", os.WriteFile(req.DiskPath, []byte("disk"), 0o644)
+	}}
+	opts.InstalledDisks = store
+	if restored, withSoftware, _, err := restoreSavedInstall(opts, spec, vmDir); err != nil || !restored || withSoftware {
+		t.Fatalf("restored=%v withSoftware=%v err=%v", restored, withSoftware, err)
 	}
 }
