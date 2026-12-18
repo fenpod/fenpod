@@ -4,6 +4,7 @@ package serviceops
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/catalog"
@@ -87,7 +88,7 @@ func RunBatchStartPass(ctx context.Context, opts BatchStartOptions) (BatchStartO
 	reportProgress(opts.OnProgress, "error", detail)
 
 	if !opts.ScheduleRebootOnFailure {
-		return out, 1, fmt.Errorf(detail)
+		return out, 1, errors.New(detail)
 	}
 
 	fleetOutcome, exitCode, err := ScheduleFleetRecoveryReboot(ctx, FleetRecoveryOptions{
@@ -106,5 +107,5 @@ func RunBatchStartPass(ctx context.Context, opts BatchStartOptions) (BatchStartO
 	if exitCode == catalog.CatalogRebootExit {
 		return out, catalog.CatalogRebootExit, nil
 	}
-	return out, 1, fmt.Errorf(detail)
+	return out, 1, errors.New(detail)
 }

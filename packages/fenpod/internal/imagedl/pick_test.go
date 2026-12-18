@@ -19,7 +19,7 @@ func touchISO(t *testing.T, dir, name string, age time.Duration) string {
 }
 
 func TestPickISODropISOPrefersArchThenNewest(t *testing.T) {
-	dir := t.TempDir()
+	dir := realTempDir(t)
 	touchISO(t, dir, "Win11_x64_old.iso", 3*time.Hour)
 	x64new := touchISO(t, dir, "Win11_x64_new.iso", time.Hour)
 	arm := touchISO(t, dir, "Win11_ARM64.iso", 2*time.Hour)
@@ -34,7 +34,7 @@ func TestPickISODropISOPrefersArchThenNewest(t *testing.T) {
 }
 
 func TestPickISODropISOFallsBackAndErrors(t *testing.T) {
-	dir := t.TempDir()
+	dir := realTempDir(t)
 	only := touchISO(t, dir, "custom.ISO", 0)
 	if got, err := PickISODropISO(dir, "arm64"); err != nil || got != only {
 		t.Fatalf("fallback: %s %v", got, err)
@@ -42,4 +42,14 @@ func TestPickISODropISOFallsBackAndErrors(t *testing.T) {
 	if _, err := PickISODropISO(t.TempDir(), "amd64"); err == nil {
 		t.Fatal("empty dir should error")
 	}
+}
+
+// realTempDir resolves symlinks (macOS: /var -> /private/var) so paths compare equal.
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	d, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }
