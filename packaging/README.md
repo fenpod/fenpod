@@ -155,7 +155,7 @@ To pin a **commit** instead of `main`, use a `raw.githubusercontent.com/.../<sha
 
 Re-running the installer replaces the binary in place (atomic rename).
 
-**Not supported:** `--python`, `--pypi`, and `--venv-only` exit with a "no longer supported" error. They belonged to a Python host that was removed on 2026-11-17, before the first public release; `fenpod` is a single Go binary and was never published to PyPI under this name.
+**Not supported:** `--python`, `--pypi`, and `--venv-only` exit with an error. They belonged to a Python host that was removed on 2026-11-17, before the first public release; `fenpod` is a single Go binary and was never published to PyPI under this name.
 
 ---
 
