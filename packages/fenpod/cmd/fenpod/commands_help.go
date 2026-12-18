@@ -93,7 +93,7 @@ var commandDocs = []cmdDoc{
 	{Name: "host", Group: "Host", Usage: "host legal show|accept|list | host status | host install …", Summary: "Host status, third-party licence acceptance, and host tool installation.", Changes: true},
 	{Name: "upgrade", Group: "Host", Usage: "upgrade [--dry-run] [--format json|text]", Summary: "Upgrade the Fenpod CLI itself.", Changes: true},
 	{Name: "cache", Group: "Host", Usage: "cache status|mirror|mirror-url-catalog|mirror-toolchain|mirror-vs-layout|mirror-nuget|mirror-npm …", Summary: "Host-side network mirror for installers, toolchains, NuGet and npm.", Pro: true, Changes: true},
-	{Name: "saved-installs", Group: "Host", Usage: "saved-installs list [--format json|text] | remove KEY | clear", Summary: "Windows installs kept so a rebuild skips Windows Setup: list or remove them.", Pro: true, Changes: true},
+	{Name: "saved-installs", Group: "Host", Usage: "saved-installs list [--format json|text] | remove KEY | clear", Summary: "Installs kept so a rebuild skips Windows Setup and the software install: list or remove them.", Pro: true, Changes: true},
 	{Name: "remote", Group: "Host", Usage: "remote init|package|list|status|doctor|revoke|complete-claim …", Summary: "Enrol and manage remote (managed) Windows hosts.", Pro: true, Changes: true},
 
 	// Diagnostics

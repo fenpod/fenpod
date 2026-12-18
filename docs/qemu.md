@@ -47,6 +47,23 @@ Install / verify in one step from a checkout: **`./install.sh`** (CLI + host too
 | `FENPOD_QEMU_DISPLAY` | Full `-display` override (wins over zoom), e.g. `cocoa`, `gtk,zoom-to-fit=on`, `none`. |
 | `VM_USER` / `VM_PASSWORD` | Guest local admin for RDP / interactive login (defaults `FenpodVm` / `FenpodVm!ChangeMe`) |
 
+### Speed
+
+| Variable | Purpose |
+|----------|---------|
+| `FENPOD_VM_CPUS` / `FENPOD_VM_MEMORY_MB` | VM size. Default: from the project's `runtime.resource_profile` (small, medium, large), limited by what the host has |
+| `FENPOD_QEMU_DISK_CACHE`, `FENPOD_QEMU_DISK_AIO`, `FENPOD_QEMU_DISK_DISCARD`, `FENPOD_QEMU_DISK_IOTHREAD` | Overrides for the system disk's QEMU settings |
+| `FENPOD_QEMU_VIRTIO_PARTIAL_FETCH` | `0` — always download the whole driver ISO (Pro fetches only the two driver folders it needs) |
+| `FENPOD_GUEST_ACTIVITY_SIGNALS` | `0` — go back to waiting on which Windows processes exist instead of what they are doing |
+| `FENPOD_GUEST_SHUTDOWN_TIMEOUT_SEC` | How long Windows gets to shut down before a save is given up (default **180**) |
+| `FENPOD_WINGET_DOWNLOADER` | Guest: `do` — Delivery Optimization; `default` — leave winget's settings alone. Default: direct downloads |
+
+`fenpod project up` ends with **Where the time went**, one line per phase (also
+`timings` in `--format json`).
+
+`fenpod stop-vm` shuts Windows down (through the guest agent, else the ACPI power
+button) and waits for it; `--force` cuts the power at once.
+
 ### Step timing
 
 `fenpod project up` records how long each deploy step took in **`<project>/.fenpod/step-durations.json`** and uses that history for the time-remaining estimate of later runs. Delete the file to reset the history.

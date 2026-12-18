@@ -25,8 +25,9 @@ func SoftwareFingerprint(plan map[string]any, proj *project.Project, harnessRoot
 	if planSteps(plan) == 0 {
 		return "", nil
 	}
-	// Enrichment mutates the plan: work on a copy.
-	raw, err := json.Marshal(plan) // map keys are sorted: stable
+	// Work on a copy: enrichment mutates the plan, and fields that only say where
+	// a file was put in the guest are not part of what gets installed.
+	raw, err := json.Marshal(plan)
 	if err != nil {
 		return "", err
 	}
@@ -34,8 +35,13 @@ func SoftwareFingerprint(plan map[string]any, proj *project.Project, harnessRoot
 	if err := json.Unmarshal(raw, &clone); err != nil {
 		return "", err
 	}
+	stripDerivedPlanFields(clone)
+	canonical, err := json.Marshal(clone) // map keys are sorted: stable
+	if err != nil {
+		return "", err
+	}
 	h := sha256.New()
-	fmt.Fprintf(h, "plan\n%s\n", raw)
+	fmt.Fprintf(h, "plan\n%s\n", canonical)
 	if harnessRoot != "" {
 		copies, err := EnrichCatalogPlanPostScripts(clone, proj, harnessRoot)
 		if err != nil {
@@ -56,6 +62,23 @@ func SoftwareFingerprint(plan map[string]any, proj *project.Project, harnessRoot
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))[:32], nil
+}
+
+// stripDerivedPlanFields removes what staging and enrichment add to a plan: the
+// guest path of a staged artifact and of a post-install script. The same plan
+// must fingerprint the same before and after those steps ran.
+func stripDerivedPlanFields(plan map[string]any) {
+	steps, _ := plan["steps"].([]any)
+	for _, raw := range steps {
+		step, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		delete(step, "artifact_path")
+		if install, ok := step["install"].(map[string]any); ok {
+			delete(install, "post_script_guest")
+		}
+	}
 }
 
 func planSteps(plan map[string]any) int {

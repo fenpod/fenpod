@@ -201,7 +201,7 @@ func run(opts Options) Result {
 	softwareFP := ""
 	if opts.ApplyGuest && !opts.VMOnly && !opts.DryRun && !opts.NoSavedInstall &&
 		installcache.Store() != nil && len(env.GuestScriptOnlyPackageIDs()) == 0 {
-		softwareFP = softwareFingerprint(proj, opts.PlanPath, true)
+		softwareFP = softwareFingerprint(proj, opts.PlanPath)
 	}
 	auto := automate.Run(automate.Options{
 		SoftwareFingerprint: softwareFP,
@@ -305,7 +305,9 @@ func run(opts Options) Result {
 	pristine := auto.FreshInstall || (auto.RestoredInstall && !auto.RestoredSoftware)
 	if pristine && !opts.DryRun && !opts.NoSavedInstall && len(onlyIDs) == 0 &&
 		guestApply.Status == "guest_ok" && installcache.Store() != nil {
-		if fp := softwareFingerprint(proj, planPath, false); fp != "" {
+		// softwareFP was worked out before the VM existed: the same value that a
+		// rebuild will ask for. A plan given with --plan is fingerprinted as it is.
+		if fp := softwareFP; fp != "" {
 			rec := timing.Start()
 			saved, err := apply.SaveInstalledSoftware(auto.VMDir, fp)
 			if saved {
@@ -388,19 +390,15 @@ func FormatText(res Result) string {
 }
 
 // softwareFingerprint identifies the software the catalog plan installs ("" when
-// that cannot be told: nothing is then kept or reused by software). sync builds
-// the plan from the project first, as the apply step does later.
-func softwareFingerprint(proj *project.Project, planPath string, sync bool) string {
+// that cannot be told: nothing is then kept or reused by software). Without an
+// explicit plan it builds the plan from the project, as the apply step does later.
+func softwareFingerprint(proj *project.Project, planPath string) string {
 	if planPath == "" && proj != nil {
-		if sync {
-			synced, _, err := guest.SyncGuestCatalogPlan(guest.SyncPlanOptions{Project: proj, PreferRemote: true})
-			if err != nil {
-				return "" // the apply step reports plan problems
-			}
-			planPath = synced
-		} else {
-			planPath = guest.HostCatalogPlanPath(proj, proj.HarnessRoot)
+		synced, _, err := guest.SyncGuestCatalogPlan(guest.SyncPlanOptions{Project: proj, PreferRemote: true})
+		if err != nil {
+			return "" // the apply step reports plan problems
 		}
+		planPath = synced
 	}
 	if planPath == "" {
 		return ""

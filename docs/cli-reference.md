@@ -801,14 +801,33 @@ fenpod cache status
 
 ### `saved-installs`
 
-Windows installs kept so a rebuild skips Windows Setup: list or remove them.
+Installs kept so a rebuild skips Windows Setup and the software install: list or remove them.
 
-After a fresh install, Fenpod Pro shuts Windows down once and keeps a copy of the
-disk. Building the same VM again (same Windows media, answer file, disk size and
-firmware) starts from that copy instead of running Windows Setup. Each VM gets
-its own full copy, so removing a saved install never affects a VM. Installs
-older than 30 days are replaced by the next fresh install.
-`fenpod project up --no-saved-install` forces Windows Setup to run.
+Fenpod Pro keeps a finished install at two points and starts later builds from
+the newest one that still fits:
+
+1. **Windows alone**, right after a fresh install: Windows is shut down once and a
+   copy of the disk is kept. Building the same VM again (same Windows media,
+   answer file, disk size and firmware) starts from that copy instead of running
+   Windows Setup. Kept for 30 days.
+2. **Windows with the project's software**, right after the catalog software is
+   installed on such a VM. A rebuild that asks for the same software (same
+   packages, order, arguments, scripts and copied files) starts from here; the
+   install step then only checks that everything is present. Kept for 7 days,
+   because package managers install "latest" and a copy should not carry old
+   versions for long.
+
+Each VM gets its own full copy, so removing a saved install never affects a VM.
+Two of each kind are kept; older ones are removed when a new one is saved.
+`fenpod project up --no-saved-install` ignores them and runs Windows Setup.
+
+| Variable | Purpose |
+|----------|---------|
+| `FENPOD_INSTALLED_DISK_CACHE` | `0` — never keep or reuse an install |
+| `FENPOD_SAVED_INSTALL_DIR` | Where they are kept (default `~/.fenpod/saved-installs`) |
+| `FENPOD_SAVED_INSTALL_MAX_AGE_DAYS` | How long Windows alone is reused (default **30**) |
+| `FENPOD_SAVED_SOFTWARE_MAX_AGE_DAYS` | How long Windows with software is reused (default **7**) |
+| `FENPOD_SAVED_INSTALL_KEEP` | How many of each kind are kept (default **2**) |
 
 - Edition: **Pro** · ⚠️ changes VMs/host
 

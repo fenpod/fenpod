@@ -81,3 +81,27 @@ func TestSoftwareFingerprintEmptyPlanAndMissingScript(t *testing.T) {
 		t.Fatalf("a script that cannot be read must be an error: %q %v", fp, err)
 	}
 }
+
+func TestSoftwareFingerprintIgnoresWhereFilesWerePutInTheGuest(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "hook.ps1"), []byte("# v1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before, err := SoftwareFingerprint(fingerprintPlan("hook.ps1"), nil, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same plan after staging and enrichment, as the apply step leaves it.
+	staged := fingerprintPlan("hook.ps1")
+	if _, err := EnrichCatalogPlanPostScripts(staged, nil, root); err != nil {
+		t.Fatal(err)
+	}
+	staged["steps"].([]any)[1].(map[string]any)["artifact_path"] = `C:\ProgramData\fenpod\catalog-staging\7z.exe`
+	after, err := SoftwareFingerprint(staged, nil, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before != after {
+		t.Fatalf("staging must not change what the software is: %s != %s", before, after)
+	}
+}

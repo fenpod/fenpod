@@ -113,6 +113,12 @@ func resolveWingetViaPowerShell() string {
 }
 
 func appInstallerPresent() bool {
+	// winget.exe on disk means the package is installed. Asking the package
+	// database instead (Get-AppxProvisionedPackage) opens a DISM session, which
+	// takes seconds and starts the Windows servicing stack on every plan.
+	if resolveWingetCommand() != "" {
+		return true
+	}
 	_, out, _ := runPowerShellCapture(context.Background(), psAppInstallerPresent)
 	return strings.Contains(strings.ToLower(out), "yes")
 }
