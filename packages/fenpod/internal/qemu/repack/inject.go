@@ -93,20 +93,24 @@ func EnsureDriverTreeFromVirtioISO(virtioISO, treeRoot string) (string, error) {
 	if err := os.MkdirAll(treeRoot, 0o755); err != nil {
 		return "", err
 	}
-	bsdtar, err := LookPath("bsdtar")
-	if err != nil {
-		return "", fmt.Errorf(
-			"bsdtar not found — needed to extract virtio drivers from %s (brew install libarchive)",
-			virtioISO,
-		)
-	}
 	members := []string{
 		filepath.ToSlash(filepath.Join("viostor", "w11", arch)),
 		filepath.ToSlash(filepath.Join("NetKVM", "w11", arch)),
 	}
-	args := []string{"-xf", virtioISO, "-C", treeRoot}
-	args = append(args, members...)
-	if err := RunCommand(bsdtar, args...); err != nil {
+	var tool string
+	var args []string
+	if bsdtar, err := LookPath("bsdtar"); err == nil {
+		tool, args = bsdtar, append([]string{"-xf", virtioISO, "-C", treeRoot}, members...)
+	} else if z, err := lookPath7z(); err == nil {
+		// 7z extracts the named folders recursively; same layout as bsdtar.
+		tool, args = z, append([]string{"x", "-y", "-o" + treeRoot, virtioISO}, members...)
+	} else {
+		return "", fmt.Errorf(
+			"neither bsdtar nor 7z found — needed to extract virtio drivers from %s (%s)",
+			virtioISO, isoToolInstallHint(),
+		)
+	}
+	if err := RunCommand(tool, args...); err != nil {
 		return "", fmt.Errorf("extract virtio drivers: %w", err)
 	}
 	if !fileExists(marker) {

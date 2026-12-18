@@ -106,7 +106,7 @@ func copyMountedEntry(src, dst string) error {
 func extractISOBsdtar(sourceISO, dest string) error {
 	bsdtar, err := LookPath("bsdtar")
 	if err != nil {
-		return fmt.Errorf("bsdtar not found — install libarchive (brew install libarchive)")
+		return fmt.Errorf("bsdtar not found — %s", isoToolInstallHint())
 	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
@@ -133,5 +133,13 @@ func lookPath7z() (string, error) {
 			return p, nil
 		}
 	}
-	return "", fmt.Errorf("7z/7zz not found — install p7zip (brew install p7zip)")
+	return "", fmt.Errorf("7z/7zz not found — %s", isoToolInstallHint())
+}
+
+// isoToolInstallHint tells the user how to install an ISO extractor on this OS.
+func isoToolInstallHint() string {
+	if runtime.GOOS == "darwin" {
+		return "brew install libarchive p7zip"
+	}
+	return "install libarchive-tools (bsdtar) or 7zip, e.g. sudo apt install libarchive-tools p7zip-full, sudo dnf install bsdtar p7zip-plugins"
 }
