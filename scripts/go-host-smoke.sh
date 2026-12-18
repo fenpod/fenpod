@@ -103,7 +103,8 @@ workspace = "project"
 kind = "host-script"
 recipe = "scripts/ok.sh"
 EOF
-FENPOD_HARNESS_ROOT="$REPO_ROOT" "$BIN" project verify "$VERIFY_SMOKE" --format json | grep -q '"ok": *true'
+FENPOD_HARNESS_ROOT="$REPO_ROOT" "$BIN" project verify "$VERIFY_SMOKE" --format json >"$TMP/project-verify.json"
+grep -q '"ok": *true' "$TMP/project-verify.json"
 ISO_CHECK="$TMP/check-update.iso"
 printf 'iso' >"$ISO_CHECK"
 # Avoid SIGPIPE under pipefail: write JSON then grep the file.
