@@ -7,7 +7,23 @@ on:
   # PR branches run via pull_request only — push + pull_request ran every job twice.
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "!docs/cli-reference.md"
+      - "LICENSE"
+      - "NOTICE"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "!docs/cli-reference.md"
+      - "LICENSE"
+      - "NOTICE"
+  # macOS and Windows runners cost the most minutes: weekly + on demand only.
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -16,6 +32,7 @@ concurrency:
 jobs:
   fenpod-host:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
 
@@ -49,6 +66,7 @@ jobs:
 
   fenpod-agent:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
 
@@ -72,8 +90,9 @@ jobs:
   fenpod-agent-windows:
     # Windows-only agent tests (SetupComplete, provider dispatch). Runners bill at 2x, and
     # the Linux job already cross-compiles + vets for Windows, so run on main only.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
 
@@ -95,7 +114,7 @@ jobs:
   fenpod-tray-windows-arm:
     # Keep the existing main-only policy for Windows runtime tests. The full
     # windows-latest job above also runs the GDI smoke test on x64.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: windows-11-arm
     timeout-minutes: 10
     steps:
@@ -112,6 +131,7 @@ jobs:
 
   powershell-syntax:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
 
@@ -129,11 +149,12 @@ jobs:
 
   host-matrix:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         # macOS runners bill at ~10x Linux: run them on pushes to main only, not on PRs.
-        os: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/main' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
 
     steps:
       - uses: actions/checkout@v6
@@ -166,6 +187,7 @@ jobs:
 
   qemu-linux-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
 
