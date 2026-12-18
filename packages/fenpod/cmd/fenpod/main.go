@@ -5409,7 +5409,7 @@ func cmdWatchSetup(args []string) error {
 	return enc.Encode(res)
 }
 
-const guestAgentUsage = "usage: fenpod guest-agent upgrade [--vm-name NAME] | ui-bridge [--next /ui/PATH] [--no-open] [--ttl SECONDS]"
+const guestAgentUsage = "usage: fenpod guest-agent upgrade [--vm-name NAME] | ui-bridge [--vm-name NAME] [--next /ui/PATH] [--no-open] [--ttl SECONDS]"
 
 func cmdGuestAgent(args []string) error {
 	if len(args) < 1 {
@@ -5430,7 +5430,14 @@ func cmdGuestAgent(args []string) error {
 // --print-env) so the token never appears in argv.
 func cmdGuestAgentUIBridge(args []string) error {
 	next, open, ttl := "/ui/", true, 8*time.Second
+	var vt vmTarget
 	for i := 0; i < len(args); i++ {
+		if ok, err := handleVMTargetFlag(args[i], args, &i, &vt); ok {
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		switch a := args[i]; {
 		case a == "--next" && i+1 < len(args):
 			i++
@@ -5451,7 +5458,17 @@ func cmdGuestAgentUIBridge(args []string) error {
 	base := strings.TrimSpace(os.Getenv("FENPOD_AGENT_URL"))
 	token := strings.TrimSpace(os.Getenv("FENPOD_AGENT_TOKEN"))
 	if base == "" || token == "" {
-		return fmt.Errorf("FENPOD_AGENT_URL and FENPOD_AGENT_TOKEN must be set (eval \"$(scripts/agent-curl.sh --print-env)\")")
+		// No override: use the VM's own agent forward and token.
+		vmDir, err := paths.QemuVMDir(vt.resolve())
+		if err != nil {
+			return err
+		}
+		host, port := agent.AgentNATHostPort(vmDir)
+		base = env.AgentBaseURL(host, port)
+		token = agent.ResolveTokenForVM(vmDir)
+		if token == "" {
+			return fmt.Errorf("no guest agent token for %s (is the VM created? or set FENPOD_AGENT_URL and FENPOD_AGENT_TOKEN)", vmDir)
+		}
 	}
 	url, done, err := agentui.Serve(agentui.Page(base, token, agentui.NormalizeNext(next)), ttl)
 	if err != nil {

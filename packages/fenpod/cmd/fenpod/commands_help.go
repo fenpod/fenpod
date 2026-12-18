@@ -70,7 +70,7 @@ var commandDocs = []cmdDoc{
 	{Name: "mark-install-complete", Group: "VM lifecycle", Usage: "mark-install-complete [--vm-name NAME|--project DIR] [--format json|text]", Summary: "Record that Windows setup finished in a VM (for manual/attended installs).", Changes: true},
 
 	// Guest
-	{Name: "guest-agent", Group: "Guest", Usage: "guest-agent upgrade [--vm-name NAME] | ui-bridge [--next /ui/PATH] [--no-open] [--ttl SECONDS]", Summary: "Upgrade the in-guest Fenpod agent, or open its web UI (dashboard, jobs, catalog, logs) signed in.", Changes: true},
+	{Name: "guest-agent", Group: "Guest", Usage: "guest-agent upgrade [--vm-name NAME] | ui-bridge [--vm-name NAME] [--next /ui/PATH] [--no-open] [--ttl SECONDS]", Summary: "Upgrade the in-guest Fenpod agent, or open its web UI (dashboard, jobs, catalog, logs) signed in.", Changes: true},
 	{Name: "guest-tools", Group: "Guest", Usage: "guest-tools [--vm-name NAME|--project DIR] [--no-probe] [--provision-check] [--format json|text]", Summary: "Show the Fenpod guest tools (agent, tray) status in a VM."},
 	{Name: "check-guest", Group: "Guest", Usage: "check-guest [--vm-name NAME] [--project DIR] [--format json|text]", Summary: "Check that the guest agent answers and the guest is healthy."},
 	{Name: "guest-probe", Group: "Guest", Usage: "guest-probe [--vm-name NAME|--project DIR] [--format json|text]", Summary: "Probe the guest (OS, tools, agent) through the agent."},

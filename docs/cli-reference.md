@@ -494,7 +494,7 @@ Upgrade the in-guest Fenpod agent, or open its web UI (dashboard, jobs, catalog,
 - Edition: Community · ⚠️ changes VMs/host
 
 ```sh
-fenpod guest-agent upgrade [--vm-name NAME] | ui-bridge [--next /ui/PATH] [--no-open] [--ttl SECONDS]
+fenpod guest-agent upgrade [--vm-name NAME] | ui-bridge [--vm-name NAME] [--next /ui/PATH] [--no-open] [--ttl SECONDS]
 ```
 
 Example:
