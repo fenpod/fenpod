@@ -326,7 +326,7 @@ func render(w http.ResponseWriter, tmpl *template.Template, name string, p page)
 
 func templateFuncs() template.FuncMap {
 	return template.FuncMap{
-		"statusBadge":      statusBadgeClass,
+		"statusBadge":      func(status any) string { return statusBadgeClass(fmt.Sprint(status)) },
 		"httpStatusBadge":  httpStatusBadgeClass,
 		"catalogStepBadge": catalogStepBadgeClass,
 	}
