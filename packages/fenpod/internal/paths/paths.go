@@ -81,9 +81,34 @@ func ResolveHarnessRoot(start string) (string, error) {
 	if found := FindHarnessRootNear(start); found != "" {
 		return found, nil
 	}
+	if installed := InstalledRuntimeRoot(); installed != "" {
+		return installed, nil
+	}
 	return "", fmt.Errorf(
-		"could not locate harness root (expected packages/windows-vm/image-manifest.json); set FENPOD_HARNESS_ROOT",
+		"could not locate harness root (expected packages/windows-vm/image-manifest.json); " +
+			"install a release with install.sh --release or set FENPOD_HARNESS_ROOT",
 	)
+}
+
+// InstalledRuntimeRoot returns $FENPOD_HOME/runtime/current (default ~/.fenpod/runtime/current)
+// when it holds a release runtime bundle (installed by install.sh --release), else "".
+func InstalledRuntimeRoot() string {
+	home := env.FenpodHome()
+	if home == "" {
+		return ""
+	}
+	candidate := filepath.Join(home, "runtime", "current")
+	if resolved, err := filepath.EvalSymlinks(candidate); err == nil {
+		candidate = resolved
+	}
+	abs, err := filepath.Abs(candidate)
+	if err != nil {
+		return ""
+	}
+	if _, err := os.Stat(harnessMarker(abs)); err != nil {
+		return ""
+	}
+	return abs
 }
 
 func HarnessRootFromVMDir(vmDir string) (string, error) {

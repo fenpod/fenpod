@@ -58,7 +58,7 @@ Maintainer builds: `./scripts/sync-pro-overlay.sh pull && ./scripts/release-edit
 | Path | Best for | Command |
 |------|----------|---------|
 | **Root `install.sh`** | Clone, GitHub source zip/tarball, curl one-liner | `./install.sh` or `curl …/install.sh \| bash` (checkout + Go → build from source; otherwise the GitHub Release binary; Go build from a shallow clone as last resort) |
-| **GitHub Release binaries** | Newcomers without a Go toolchain | `./scripts/release-edition.sh community` → attach `fenpod-<os>-<arch>` + `SHA256SUMS`; the installer fetches and verifies the matching asset (`--release`) |
+| **GitHub Release** | Newcomers without a Go toolchain or git | Published by `.github/workflows/release.yml` on a `v*` tag: `fenpod-<os>-<arch>` ×4 + `fenpod-runtime-<version>.tar.gz` + one `SHA256SUMS`; the installer fetches and verifies the binary and runtime (`--release`) |
 | **Local release directory** | Air-gapped hosts, testing a release build | `./install.sh --from-dir dist/fenpod-host` |
 | **Homebrew (macOS)** | Binary on PATH without cloning | `brew install --HEAD ./packaging/homebrew/fenpod-go.rb` then `fenpod setup-host --install` |
 | **`fenpod setup-host --install`** | CLI already installed | Installs missing qemu/xorriso/p7zip (brew / apt / dnf / pacman) |
@@ -70,7 +70,7 @@ Canonical logic stays in **`packaging/install.sh`**; root **`install.sh`** is th
 The host CLI is a **Go binary**. The installer picks its source automatically:
 
 1. **Checkout + `go` on `PATH`** (Go 1.25+) → builds with **`./scripts/build-fenpod.sh`** (Pro-capable when the Pro overlay is synced; behaves as Community without a license).
-2. **Otherwise** → downloads **`fenpod-<os>-<arch>`** from GitHub Releases and verifies it against **`SHA256SUMS`** when published.
+2. **Otherwise** → downloads **`fenpod-<os>-<arch>`** and **`fenpod-runtime-<version>.tar.gz`** from GitHub Releases, verifies them against **`SHA256SUMS`**, and installs the runtime to `~/.fenpod/runtime/current`.
 3. **No release asset** → shallow **git clone** + Go build (needs **git** and **go**).
 
 Force a source with **`--go`** (build) or **`--release`** (prebuilt binary).
@@ -103,7 +103,13 @@ fenpod --help
 fenpod setup-host
 ```
 
-The binary finds guest assets (`packages/windows-vm/`) by walking up from the current directory. Outside a checkout, point it at one with **`export FENPOD_HARNESS_ROOT=/path/to/fenpod`**.
+**Release installs are self-contained.** `--release` (and the default remote install) downloads `fenpod-<os>-<arch>` **and** `fenpod-runtime-<version>.tar.gz` (guest templates, scripts, catalog, schemas and the Windows guest agent `.exe`s), verifies both against `SHA256SUMS`, and extracts the runtime to **`~/.fenpod/runtime/<version>`** with **`~/.fenpod/runtime/current`** pointing at it (`FENPOD_HOME` overrides `~/.fenpod`). No clone is needed.
+
+How the binary finds its guest assets (the "harness root"), first match wins:
+
+1. `FENPOD_HARNESS_ROOT` (developers: point it at a git checkout);
+2. a checkout found by walking up from the current directory (`packages/windows-vm/image-manifest.json`);
+3. the installed runtime at `$FENPOD_HOME/runtime/current`.
 
 **Before VM automation:**
 
@@ -127,6 +133,8 @@ To pin a **commit** instead of `main`, use a `raw.githubusercontent.com/.../<sha
 |----------|--------|
 | `FENPOD_GO_BIN` | Install path of the binary (default `~/.local/bin/fenpod`; `--bin-dir DIR` sets `DIR/fenpod`) |
 | `FENPOD_RELEASE_TAG` | Release tag to download (`latest` default) |
+| `FENPOD_HOME` | Where the runtime is installed (`~/.fenpod` default → `runtime/<version>`, `runtime/current`) |
+| `FENPOD_RELEASES_BASE_URL` | Releases base URL (default `https://github.com/fenpod/fenpod/releases`; for mirrors / local tests) |
 | `FENPOD_INSTALL_BINARY=0` | Never download a release binary; build with Go instead |
 | `FENPOD_GIT_REF` | Branch or tag for the remote git clone used by the Go-build fallback (`main` default) |
 | `WITH_HOST_TOOLS=1` | Install qemu/xorriso/p7zip when missing (default; `WITH_HOST_TOOLS=0` = `--skip-host-tools`) |
@@ -137,7 +145,7 @@ To pin a **commit** instead of `main`, use a `raw.githubusercontent.com/.../<sha
 |------|--------|
 | *(none)* | Go build from a checkout when `go` is on `PATH`; else the GitHub Release binary; else clone + Go build |
 | `--go`, `--build` | Build from source with Go (clones the repo when not run from a checkout) |
-| `--release` | Only install the prebuilt GitHub Release binary |
+| `--release` | Only install the prebuilt GitHub Release (binary + runtime bundle; no Go, no git) |
 | `--from-dir DIR` | Install `DIR/fenpod-<os>-<arch>` (e.g. `dist/fenpod-host` from `./scripts/release-edition.sh community`); Pro binaries go through [`install-pro.sh`](./install-pro.sh) |
 | `--bin-dir DIR` | Install into `DIR` instead of `~/.local/bin` |
 | *(default)* | After CLI install, run **`fenpod setup-host --install`** (qemu/xorriso/p7zip when missing) |
@@ -170,6 +178,7 @@ The formula builds the Community binary with Go and pulls **qemu**, **xorriso**,
 ./scripts/release-edition.sh community      # → dist/fenpod-host/fenpod-<os>-<arch> + SHA256SUMS
 ./scripts/release-edition.sh pro            # → dist/fenpod-host/fenpod-pro-<os>-<arch> (private overlay)
 ./scripts/release-fenpod-host.sh            # Community cross-compile only (same artifact names)
+FENPOD_VERSION=v0.1.0 ./scripts/release-assets.sh   # all public release assets -> dist/release/
 ```
 
 `FENPOD_HOST_IMPL=python` is rejected everywhere. Live e2e: `./scripts/e2e-qemu-local.sh`. The Microsoft ISO browser fallback drives a locally installed **Chrome/Chromium** via chromedp — **`fenpod image install-browser`** reports which browser it found (`FENPOD_CHROME_PATH` overrides); no Playwright or pip is involved. When Microsoft's bot protection rejects the automated browser, `fenpod image download <id> --interactive` opens a visible Chrome window for the user to complete the picker (Fenpod passively captures the link), and `--manual` opens the user's default browser and asks for the link to be pasted.

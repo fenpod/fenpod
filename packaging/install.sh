@@ -73,13 +73,15 @@ Examples:
 Source selection (default):
   - checkout + go on PATH  -> build with ./scripts/build-fenpod.sh (Pro-capable when the
                               Pro overlay is synced; Community behaviour without a license)
-  - otherwise              -> download fenpod-<os>-<arch> from GitHub Releases
-                              (verified against SHA256SUMS when published)
+  - otherwise              -> download fenpod-<os>-<arch> + fenpod-runtime-<version>.tar.gz
+                              from GitHub Releases (verified against SHA256SUMS)
   - no release asset       -> shallow git clone + Go build (needs git and go)
 
 Options:
   --go, --build       Build from source with Go (clones the repo when not run from a checkout).
-  --release           Only install the prebuilt GitHub Release binary (no Go needed).
+  --release           Only install the prebuilt GitHub Release (no Go, no git): the binary plus
+                      fenpod-runtime-<version>.tar.gz (guest assets + Windows agent), both
+                      verified against SHA256SUMS.
   --from-dir DIR      Install DIR/fenpod-<os>-<arch> (output of ./scripts/release-edition.sh
                       community or ./scripts/release-fenpod-host.sh, i.e. dist/fenpod-host).
                       For Pro binaries use ./packaging/install-pro.sh instead.
@@ -95,6 +97,8 @@ Environment:
   FENPOD_RELEASE_TAG=latest     Release tag for --release / default download
   FENPOD_INSTALL_BINARY=0       Never download a release binary (build with Go instead)
   FENPOD_GIT_REF=main           Branch or tag for the remote git clone (Go build fallback)
+  FENPOD_HOME=~/.fenpod         Runtime assets go to $FENPOD_HOME/runtime/<version> (+ current)
+  FENPOD_RELEASES_BASE_URL=...  Releases base URL (default https://github.com/fenpod/fenpod/releases)
   WITH_HOST_TOOLS=1             Install qemu/xorriso/p7zip when missing (default; 0 = skip)
   NO_COLOR=1                    Disable ANSI colors
   FENPOD_INSTALL_FORCE_COLOR=1  Enable colors even when stdout is not a TTY
@@ -249,13 +253,48 @@ verify_checksum() {
   ui_ok "SHA-256 verified (${asset})"
 }
 
-# Download the Community release binary. Returns 1 when no asset is available.
+FENPOD_HOME_DIR="${FENPOD_HOME:-${HOME}/.fenpod}"
+RUNTIME_INSTALLED=""
+
+# Extract a fenpod-runtime-<version>.tar.gz to $FENPOD_HOME/runtime/<version> and point
+# $FENPOD_HOME/runtime/current at it (the binary's harness-root fallback).
+install_runtime_bundle() {
+  local tarball="$1" version="$2"
+  local rt_root="${FENPOD_HOME_DIR}/runtime"
+  local dest="${rt_root}/${version}"
+  ui_section "Runtime assets"
+  ui_kv "Bundle" "$(basename "${tarball}")"
+  ui_kv "Output" "${dest}"
+  mkdir -p "${rt_root}"
+  local stage
+  stage="$(mktemp -d "${rt_root}/.extract.XXXXXX")"
+  if ! tar -xzf "${tarball}" -C "${stage}"; then
+    rm -rf "${stage}"
+    ui_err "Could not extract ${tarball}"
+    exit 1
+  fi
+  if [[ ! -f "${stage}/fenpod-runtime-${version}/packages/windows-vm/image-manifest.json" ]]; then
+    rm -rf "${stage}"
+    ui_err "Runtime bundle is missing packages/windows-vm/image-manifest.json"
+    exit 1
+  fi
+  rm -rf "${dest}"
+  mv "${stage}/fenpod-runtime-${version}" "${dest}"
+  rm -rf "${stage}"
+  ln -sfn "${version}" "${rt_root}/current.tmp"
+  mv -Tf "${rt_root}/current.tmp" "${rt_root}/current" 2>/dev/null \
+    || { rm -f "${rt_root}/current"; mv "${rt_root}/current.tmp" "${rt_root}/current"; }
+  RUNTIME_INSTALLED="${dest}"
+  ui_ok "Runtime ${version} -> ${rt_root}/current"
+}
+
+# Download the Community release (binary + runtime bundle). Returns 1 when no asset is available.
 install_release_binary() {
   if ! command -v curl >/dev/null 2>&1; then
     ui_info "curl not found - cannot download a release binary"
     return 1
   fi
-  local plat asset tag base url tmpdir
+  local plat asset tag base url tmpdir runtime_asset="" runtime_version=""
   if ! plat="$(detect_goos_goarch)"; then
     ui_info "No release binary for $(uname -s)/$(uname -m)"
     return 1
@@ -268,11 +307,12 @@ install_release_binary() {
     base="${RELEASES_BASE_URL}/download/${tag}"
   fi
   url="${base}/${asset}"
-  ui_section "Community release binary"
+  ui_section "Community release"
   ui_kv "URL" "${url}"
   ui_kv "Output" "${DEST}"
   if [[ "${DRY_RUN}" -eq 1 ]]; then
-    ui_step "Dry-run: would download ${url} (+ SHA256SUMS) -> ${DEST}"
+    ui_step "Dry-run: would download ${url} + fenpod-runtime-<version>.tar.gz + SHA256SUMS"
+    ui_step "Dry-run: would install ${DEST} and ${FENPOD_HOME_DIR}/runtime/<version> (current)"
     return 0
   fi
   tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/fenpod-release.XXXXXX")"
@@ -286,10 +326,31 @@ install_release_binary() {
       rm -rf "${tmpdir}"
       exit 1
     fi
+    # The single SHA256SUMS names the runtime bundle, so "latest" needs no version lookup.
+    runtime_asset="$(awk '{n=$2; sub(/^\*/, "", n); if (n ~ /^fenpod-runtime-.*\.tar\.gz$/) {print n; exit}}' "${tmpdir}/SHA256SUMS")"
   else
     ui_warn "No SHA256SUMS published for ${tag} - skipping checksum verification"
   fi
+  if [[ -n "${runtime_asset}" ]]; then
+    runtime_version="${runtime_asset#fenpod-runtime-}"
+    runtime_version="${runtime_version%.tar.gz}"
+    ui_step "Downloading ${runtime_asset}"
+    if ! curl -fsSL "${base}/${runtime_asset}" -o "${tmpdir}/${runtime_asset}"; then
+      ui_err "Release lists ${runtime_asset} in SHA256SUMS but the download failed"
+      rm -rf "${tmpdir}"
+      exit 1
+    fi
+    if ! verify_checksum "${tmpdir}/${runtime_asset}" "${runtime_asset}" "${tmpdir}/SHA256SUMS"; then
+      rm -rf "${tmpdir}"
+      exit 1
+    fi
+  else
+    ui_warn "Release ${tag} has no runtime bundle - guest assets need a checkout (FENPOD_HARNESS_ROOT)"
+  fi
   place_binary "${tmpdir}/${asset}"
+  if [[ -n "${runtime_asset}" ]]; then
+    install_runtime_bundle "${tmpdir}/${runtime_asset}" "${runtime_version}"
+  fi
   rm -rf "${tmpdir}"
   return 0
 }
@@ -434,7 +495,9 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
 fi
 
 next_steps=("Ensure $(dirname "${DEST}") is on PATH" "fenpod version --format json")
-if [[ "${FROM_CHECKOUT}" -eq 1 ]]; then
+if [[ -n "${RUNTIME_INSTALLED}" ]]; then
+  : # self-contained release install: guest assets in ${FENPOD_HOME_DIR}/runtime/current
+elif [[ "${FROM_CHECKOUT}" -eq 1 ]]; then
   next_steps+=("Outside the checkout: export FENPOD_HARNESS_ROOT=${REPO_ROOT}")
 else
   next_steps+=("Clone ${UPSTREAM_GIT_URL} for guest assets, then export FENPOD_HARNESS_ROOT=<clone>")

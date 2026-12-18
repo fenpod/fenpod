@@ -1,0 +1,63 @@
+# Tag-triggered GitHub Release: push a v* tag (e.g. v0.1.0) to publish
+#   fenpod-<os>-<arch> (4 host binaries), fenpod-runtime-<version>.tar.gz, SHA256SUMS.
+# install.sh --release consumes exactly these names.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: |
+            packages/fenpod-core/go.mod
+            packages/fenpod/go.mod
+            packages/fenpod-agent/go.sum
+
+      - name: Install host toolchain (doctor / ISO)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso p7zip-full
+
+      - name: Host tests
+        run: ./scripts/run-tests.sh --go-host
+
+      - name: Build release assets
+        env:
+          FENPOD_VERSION: ${{ github.ref_name }}
+        run: ./scripts/release-assets.sh dist/release
+
+      - name: Check binary reports the tag
+        run: |
+          got="$(./dist/release/fenpod-linux-amd64 version --format json)"
+          echo "$got"
+          echo "$got" | grep -q "\"${GITHUB_REF_NAME#v}\""
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          prerelease=()
+          case "${GITHUB_REF_NAME}" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "fenpod ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag \
+            "${prerelease[@]}" \
+            dist/release/*

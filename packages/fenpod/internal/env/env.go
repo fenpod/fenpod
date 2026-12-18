@@ -2,6 +2,7 @@ package env
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -686,4 +687,16 @@ func PostSetupCompleteRebootRecoverAfter() time.Duration {
 func StagingWriteRetryBudget() time.Duration {
 	sec := envInt("STAGING_WRITE_RETRY_BUDGET_SEC", 60, 5)
 	return time.Duration(sec) * time.Second
+}
+
+// FenpodHome is the per-user data directory: FENPOD_HOME, else ~/.fenpod.
+func FenpodHome() string {
+	if raw := strings.TrimSpace(os.Getenv("FENPOD_HOME")); raw != "" {
+		return raw
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".fenpod")
 }

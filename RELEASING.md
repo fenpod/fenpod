@@ -32,7 +32,7 @@ Community trees keep stub READMEs under `packages/sumex-ref-env` / `packages/tar
 2. **CI:** push a branch and confirm **`.github/workflows/ci.yml`** is green, or run the same jobs locally with **`./scripts/ci-local.sh --parallel`** (clean checkout of `HEAD`, CI's Go version; Windows/macOS runner jobs excluded).
 3. **Offline checks:** `./scripts/run-tests.sh` (Go only); optionally `./scripts/e2e-qemu-local.sh` on a host with QEMU + ISO.
 4. **Git tag:** e.g. **`v0.1.0`** on the commit you publish (monorepo tag).
-5. **Build + publish:** `./scripts/release-edition.sh community`, then upload `dist/fenpod-host/fenpod-<os>-<arch>` and `SHA256SUMS` to the GitHub Release for the tag. Smoke one asset with `./install.sh --from-dir dist/fenpod-host --bin-dir "$(mktemp -d)" --skip-host-tools`. Licensing: Apache-2.0; full text in **`LICENSE`**, attribution in **`NOTICE`** (**Copyright 2026 Inoyu**).
+5. **Build + publish:** pushing the `v*` tag runs **`.github/workflows/release.yml`**: host tests, then `FENPOD_VERSION=<tag> ./scripts/release-assets.sh` (4 host binaries with the tag injected as `main.version`, `fenpod-runtime-<version>.tar.gz` with guest assets + Windows agents, one `SHA256SUMS`), then `gh release create --generate-notes`. Dry-run locally with `FENPOD_VERSION=v0.1.0 ./scripts/release-assets.sh`. Licensing: Apache-2.0; full text in **`LICENSE`**, attribution in **`NOTICE`** (**Copyright 2026 Inoyu**).
 
 After a **tagged tarball** exists on GitHub, you can add a stable **`url` + `sha256`** to **`packaging/homebrew/fenpod-go.rb`** so **`brew install ./packaging/homebrew/fenpod-go.rb`** works without **`--HEAD`**.
 
