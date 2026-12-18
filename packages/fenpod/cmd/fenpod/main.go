@@ -58,7 +58,7 @@ import (
 )
 
 // version is overridden at release time: -ldflags "-X main.version=<tag without v>".
-var version = "0.1.0"
+var version = "0.1.1"
 
 // vmTarget holds optional --vm-name / --project for CLI VM resolution.
 type vmTarget struct {
