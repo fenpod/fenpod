@@ -21,11 +21,12 @@ import (
 type state struct{ name, label, accent, ink, cue string }
 
 var states = []state{
-	{"idle", "Ready", "#10B981", "#0F172A", `<path d="M9 10h4v2H9z"/>`},
-	{"busy", "Deploying", "#2563EB", "#FFFFFF", `<path d="M10 5h3v7h-3z"/>`},
-	{"waiting", "Waiting", "#F59E0B", "#0F172A", `<path d="M9 5h2v7H9z M12 5h2v7h-2z"/>`},
-	{"warn", "Attention", "#EA580C", "#FFFFFF", `<path d="M10 4h2v5h-2z M10 11h2v2h-2z"/>`},
-	{"offline", "Offline", "#EF4444", "#FFFFFF", `<path d="M10 12l3-7" fill="none" stroke="currentColor" stroke-width="2"/>`},
+	// Pod family: a capsule plate (state colour) holding three panes, like the Fenpod mark.
+	{"idle", "Ready", "#10B981", "#0F172A", `<path d="M4 6h2v4H4z M7 6h2v4H7z M10 6h2v4h-2z"/>`},
+	{"busy", "Deploying", "#2563EB", "#FFFFFF", `<path d="M4 6h2v4H4z M7 6h2v4H7z" fill-opacity="0.5"/><path d="M10 6h2v4h-2z"/>`},
+	{"waiting", "Waiting", "#F59E0B", "#0F172A", `<path d="M5.5 5h2v6h-2z M8.5 5h2v6h-2z"/>`},
+	{"warn", "Attention", "#EA580C", "#FFFFFF", `<path d="M7 4.5h2v4H7z M7 9.5h2v2H7z"/>`},
+	{"offline", "Offline", "#EF4444", "#FFFFFF", `<path d="M6 11l4-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`},
 }
 
 func run(args ...string) {
@@ -47,9 +48,8 @@ func must(err error) {
 func iconSVG(s state) string {
 	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 16 16" role="img" aria-label="Fenpod: %[1]s">
   <title>Fenpod: %[1]s</title>
-  <rect x="1" y="1" width="14" height="14" rx="3" fill="%[2]s"/>
+  <rect x="0.5" y="2.5" width="15" height="11" rx="5.5" fill="%[2]s"/>
   <g fill="%[3]s" color="%[3]s">
-    <path d="M4 5l3 3-3 3" fill="none" stroke="%[3]s" stroke-width="2" stroke-linejoin="round"/>
     %[4]s
   </g>
 </svg>
@@ -88,7 +88,7 @@ func main() {
 		`<svg xmlns="http://www.w3.org/2000/svg" width="920" height="430" viewBox="0 0 920 430">`,
 		`<rect width="920" height="430" fill="#E2E8F0"/>`,
 		`<g font-family="Helvetica,Arial,sans-serif"><text x="28" y="35" font-size="20" font-weight="700" fill="#0F172A">Fenpod · tray icon family</text>`,
-		`<text x="28" y="59" font-size="13" fill="#475569">Terminal tile / native 32 px and 16 px exports / static state cues</text>`,
+		`<text x="28" y="59" font-size="13" fill="#475569">Pod capsule / native 32 px and 16 px exports / static state cues</text>`,
 	}
 	themes := [][3]string{{"#F8FAFC", "#0F172A", "#475569"}, {"#111827", "#F8FAFC", "#CBD5E1"}}
 	for row, th := range themes {

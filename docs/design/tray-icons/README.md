@@ -1,28 +1,23 @@
 # Fenpod tray icons
 
-Design source, 2026-10-28. **Option B: terminal status tile.** A shared rounded
-plate and terminal chevron adapt the marketing mark to the notification area.
-Ready retains the `>_` prompt; the other states replace its cursor with a compact
-status cue. This is a functional tray adaptation, not a replacement marketing logo.
+Design source, 2026-12-18. **Pod capsule.** Each state is a capsule plate in the
+state colour, echoing the Fenpod mark (a pod holding three window panes). Ready shows
+the three panes; Deploying lights the last pane (the fresh guest being built); the
+other states replace the panes with a compact status cue.
 
 | State | Card label | Plate | Interior | Cue |
 |---|---|---|---|---|
-| idle | Ready | #10B981 | #0F172A | Resting underscore |
-| busy | Deploying / Busy | #2563EB | #FFFFFF | Solid active cursor |
+| idle | Ready | #10B981 | #0F172A | Three panes |
+| busy | Deploying / Busy | #2563EB | #FFFFFF | Two dim panes, last pane lit |
 | waiting | Waiting | #F59E0B | #0F172A | Two pause bars |
 | warn | Attention | #EA580C | #FFFFFF | Exclamation mark |
 | offline | Offline | #EF4444 | #FFFFFF | Disconnect slash |
 
-Waiting and Attention differ in hue, interior contrast, and geometry: two tall
-parallel bars versus one stem and a separated dot. These cues remain present at
-16 px. All states share the same 14 × 14 plate, 3 px corner radius, 1 px clear
-margin, and 2 px chevron stroke on an integer-coordinate 16 × 16 grid. The pause
-bars, warning stem/dot, and underscore are at least 2 px thick. No animation,
-glow, shadow, gradients, text, or background matte is included.
+All states share the same 15 × 11 capsule (5.5 px radius) on a 16 × 16 grid; cues
+are at least 2 px thick. No animation, glow, gradients or text.
 
 The geometry is deliberately simplified at every size; larger masters add no
-detail that disappears at 16 px. Each PNG is rendered directly from its SVG at
-its target resolution, without downsampling a larger bitmap. Edge antialiasing
+detail that disappears at 16 px. Each PNG is rendered directly from its SVG at its target resolution. Edge antialiasing
 uses true alpha. Green and amber use dark ink to retain interior contrast.
 
 ## Files and regeneration
