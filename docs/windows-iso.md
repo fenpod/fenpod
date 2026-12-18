@@ -119,7 +119,7 @@ Example: point **`darwin:amd64`** at **`win11-client-x64`** for Intel Mac dev VM
 - **URL:** `https://fenpod.com/image-manifest.json`
 - **`fenpod image download`** and **`fenpod image download-recommended`** fetch this manifest by default (cache: `.cache/fenpod/image-manifest.json`), then fall back to **`packages/windows-vm/image-manifest.json`** when offline.
 - **`fenpod image fetch-manifest`** — refresh the cache (and **`--write-local`** to update the repo copy).
-- **`--local-manifest`** — skip the published manifest; **`FENPOD_SKIP_REMOTE_IMAGE_MANIFEST=1`** — same via env.
+- **`--local-manifest`** — skip the published manifest. **`FENPOD_IMAGE_MANIFEST_URL`** overrides the manifest URL that `fenpod update` fetches.
 
 **Automated download** (when the manifest entry has a real `url`, not `REPLACE_…`):
 

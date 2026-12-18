@@ -71,7 +71,6 @@ Structured tasks are **on by default**. PowerShell orchestration fallback is **r
 | `FENPOD_AGENT_TASKS_FALLBACK` | ignored | Always false after §18.3. |
 | `FENPOD_AGENT_TOKEN` | from ISO / `~/.fenpod/qemu/<VM>/.fenpod/agent-token.txt` | Bearer token for authenticated agent API calls. |
 | `FENPOD_AGENT_BINARY` | built artifact | Override path to `fenpod-agent.exe` when staging provisioning ISO. |
-| `FENPOD_AGENT_BUILD` | `1` | Build agent binary during provisioning ISO build when set. |
 | `FENPOD_AGENT_REQUIRED` | off | Fail ISO build if agent binary missing. |
 
 Helper functions: `env.AgentUseTasks()` and `env.AgentTasksFallbackEnabled()` in `packages/fenpod/internal/env/env.go` (formerly `fenpod_env.py` in the removed Python host).

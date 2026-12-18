@@ -8,7 +8,7 @@ Fenpod uses **QEMU** (`runtime.hypervisor: qemu`) on macOS and Linux for Windows
 - **RDP** over NAT port **3389** (enabled in SetupComplete; use OS RDP client for desktop + clipboard).
 - **Unattended** install (default): repacked install ISO (`Autounattend.xml`, `efisys_noprompt`, virtio drivers, provisioning payload on the same stick). Bundled template: `packages/windows-vm/templates/win_nt6_unattended.xml` (Apache-2.0). Override with **`FENPOD_UNATTEND_TEMPLATE`**.
 - **Guest integration (repack):** virtio-win guest drivers (viostor, NetKVM, Balloon, **viogpudo**) and optional **qemu-ga** install during SYSTEM SetupComplete from `fenpod-qemu-virtio-guest/` on the install USB.
-- **Attended** install (debug / physical-USB-like): `fenpod create-vm --attended` or **`FENPOD_QEMU_ATTENDED_INSTALL=1`** — minimal repack (noprompt EFI + viostor + **bypass-only** `Autounattend.xml` for Win11 TPM/Secure Boot checks; disk/OOBE stay manual), no QMP install-media eject. Complete OOBE in QEMU; SetupComplete installs fenpod-agent and virtio guest drivers, then **`fenpod mark-install-complete <VM_NAME>`** and **`fenpod automate --vm-name <VM_NAME>`**.
+- **Attended** install (debug / physical-USB-like): `fenpod create-vm --attended` — minimal repack (noprompt EFI + viostor + **bypass-only** `Autounattend.xml` for Win11 TPM/Secure Boot checks; disk/OOBE stay manual), no QMP install-media eject. Complete OOBE in QEMU; SetupComplete installs fenpod-agent and virtio guest drivers, then **`fenpod mark-install-complete <VM_NAME>`** and **`fenpod automate --vm-name <VM_NAME>`**.
 
 ## Host tools
 
@@ -27,42 +27,29 @@ Install / verify in one step from a checkout: **`./install.sh`** (CLI + host too
 | Variable | Purpose |
 |----------|---------|
 | `FENPOD_HARNESS_ROOT` | Path to the fenpod checkout (guest assets in `packages/windows-vm/`) when the `fenpod` binary runs outside it |
-| `FENPOD_HYPERVISOR` | Must be `qemu` (or unset) |
-| `FENPOD_AGENT_USE_TASKS` | `1` (default when guest exec is agent) — prefer Go structured tasks over PS harness scripts |
+| `FENPOD_HYPERVISOR` | Not read by the CLI (QEMU is the only hypervisor); the e2e scripts still export `qemu` |
+| `FENPOD_AGENT_USE_TASKS` | `1` (default) — the guest is driven through structured agent tasks |
 | `FENPOD_AGENT_TASKS_FALLBACK` | Ignored: the PowerShell fallback was removed, agent task failures always fail closed |
 | `FENPOD_AGENT_TOKEN` | Override bearer token for agent API (default from provisioning ISO / VM state dir) |
 | `FENPOD_AGENT_BINARY` | Override path to `fenpod-agent.exe` when building provisioning ISO |
 | `FENPOD_SKIP_QEMU_CHECK` | Skips QEMU tool checks in `setup-host` (CI) |
 | `FENPOD_UNATTEND_TEMPLATE` | Path to `win_nt6_unattended.xml` |
-| `FENPOD_UNATTEND_XSD` | Optional path to Microsoft ADK `unattend.xsd`; when set, preflight runs `xmllint --schema` (requires `xmllint` on PATH) |
-| `FENPOD_QEMU_ATTENDED_INSTALL` | `1` / `true` / `yes` — same as `create-vm --attended` |
 | `FENPOD_QEMU_INSTALL_HANDOFF` | `0` — disable disk-only QEMU relaunch after setup copy (default **on**) |
 | `FENPOD_QEMU_INSTALL_HANDOFF_RESET_GRACE_SEC` | After ARM warm reboot (RESET without SHUTDOWN), seconds before **agent** readiness probes start (default **90**) |
-| `FENPOD_QEMU_INSTALL_HANDOFF_POWEROFF_SEC` | Wait for guest SHUTDOWN after RESET before deferring (default **180**) |
-| `FENPOD_QEMU_INSTALL_HANDOFF_READY_PROBE_SEC` | Agent health poll interval during warm-reboot defer (default **10**) |
-| `FENPOD_QEMU_INSTALL_HANDOFF_WARM_PLATEAU` | `0` — disable warm-reboot disk-plateau handoff (see UEFI boot screen below) |
 | `FENPOD_QEMU_INSTALL_HANDOFF_UEFI_STALL` | `0` — disable UEFI-stall fast handoff after warm reboot (default **on**) |
 | `FENPOD_QEMU_INSTALL_HANDOFF_UEFI_STALL_MIN_DEFER_SEC` | Min seconds after warm-reboot defer before UEFI-stall may stop QEMU (default **600**, never below warm-plateau defer) |
 | `FENPOD_QEMU_INSTALL_HANDOFF_UEFI_STALL_STABLE_SEC` | Disk unchanged duration for UEFI-stall handoff (default **90**) |
 | `FENPOD_QEMU_INSTALL_HANDOFF_WARM_PLATEAU_MIN_DEFER_SEC` | Min seconds after warm-reboot defer before plateau may stop QEMU (default **600**) |
 | `FENPOD_QEMU_INSTALL_HANDOFF_WARM_PLATEAU_STABLE_SEC` | Disk unchanged duration for warm plateau (default **300**) |
 | `FENPOD_QEMU_INSTALL_HANDOFF_WARM_PLATEAU_MIN_GIB` | Max qcow2 size used as the warm-plateau cap (default **12** GiB). Adaptive floor is `peak * 0.88` so ARM copies that stall near **10.7 GiB** still hand off. |
-| `FENPOD_QEMU_INSTALL_EJECT_PLATEAU` | `1` — opt-in disk plateau handoff before warm reboot (not the warm-plateau default) |
-| `FENPOD_QEMU_MONITOR` | `0` — omit QMP control socket (default **on**; needed for `vm-screenshot` and install handoff) |
-| `FENPOD_QEMU_SCREENSHOTS` | `0` — disable automated guest-wait / handoff framebuffer captures (default **on**) |
-| `FENPOD_QEMU_SCREENSHOT_COOLDOWN_SEC` | Min seconds between automated captures during `automate` guest wait (default **90**) |
 | `FENPOD_QEMU_ENABLE_VIRTIO_GPU` | `1` — add **virtio-gpu-pci** + install **viogpudo** (can break Win11 ARM display; default off) |
 | `FENPOD_QEMU_ZOOM` | Default **`2`** on macOS and on Linux when `DISPLAY`/`WAYLAND_DISPLAY` is set; **`off`** on headless Linux (CI/ssh). `1` = 1:1 window; `fit` = stretch only; `off`/`none` = `-display none` + daemonize on Linux. Integer `N` = zoom-to-fit + best-effort N× window resize. Backend: **cocoa** (macOS) / **gtk** (Linux). |
 | `FENPOD_QEMU_DISPLAY` | Full `-display` override (wins over zoom), e.g. `cocoa`, `gtk,zoom-to-fit=on`, `none`. |
-
-| `FENPOD_STEP_TIMING_DISABLE` | `1` — do not read/write automate step duration history |
-| `FENPOD_STEP_TIMING_MAX_SAMPLES` | Max duration samples per step (default **20**) |
-
-### `fenpod automate` step timing
-
-Each automate step records wall-clock duration under **`<repo>/.cache/fenpod/automate-step-durations.json`**. The Rich dashboard uses median durations (per profile: hypervisor, create-vm, ISO manifest, guest-verify, tests) for per-step hints, elapsed/remaining on the active step, and a subtitle **ETA**. Delete the file to reset history.
-
 | `VM_USER` / `VM_PASSWORD` | Guest local admin for RDP / interactive login (defaults `FenpodVm` / `FenpodVm!ChangeMe`) |
+
+### Step timing
+
+`fenpod project up` records how long each deploy step took in **`<project>/.fenpod/step-durations.json`** and uses that history for the time-remaining estimate of later runs. Delete the file to reset the history.
 
 ## VM layout
 
@@ -86,8 +73,8 @@ cd /path/to/fenpod
 | Requirement | Notes |
 |-------------|--------|
 | **QEMU** | `qemu-system-aarch64` (Apple Silicon) or `qemu-system-x86_64` — `fenpod setup-host` |
-| **Windows ISO** | Client ISO in `packages/windows-vm/iso-drop/` or `WINDOWS_ISO` / `fenpod image download` |
-| **Host tools** | `xorriso`, **`p7zip` (`7z`)** — install via `./install.sh` or `fenpod setup-host --install`; `pwsh` (ARM64 install preflight); optional `xmllint` when `FENPOD_UNATTEND_XSD` is set |
+| **Windows ISO** | Client ISO in `packages/windows-vm/iso-drop/`, `--windows-iso <path>`, or `fenpod image download` |
+| **Host tools** | `xorriso`, **`p7zip` (`7z`)** — install via `./install.sh` or `fenpod setup-host --install`. `pwsh` is optional (only `fenpod validate-powershell` uses it) |
 | **fenpod CLI** | Go binary: `./scripts/build-fenpod.sh` (→ `bin/fenpod`) or `./install.sh`; no Python needed |
 | **Do not set** | `FENPOD_QEMU_ENABLE_VIRTIO_GPU=1` on Win11 ARM (use **RDP :3389** instead) |
 
