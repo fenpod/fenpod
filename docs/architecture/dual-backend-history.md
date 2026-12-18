@@ -1,4 +1,4 @@
-> **Status (2026-10):** Guest exec is **agent-only**. WinRM backend and `pywinrm` are **removed**. `FENPOD_GUEST_EXEC` is ignored. This file is kept as a **historical / NAT reference** plus the remaining §18.2 sign-off checklist for PowerShell deletion.
+> **Status (2026-10):** Guest exec is **agent-only**. WinRM backend and `pywinrm` are **removed**. `FENPOD_GUEST_EXEC` is ignored. This file is kept as a **historical / NAT reference**; the §18.2 checklist below was signed on 2026-10-06 and the PowerShell orchestration scripts were removed after it.
 >
 > Current policy: [docs/architecture/agent-ps-migration.md](../../docs/architecture/agent-ps-migration.md).
 
