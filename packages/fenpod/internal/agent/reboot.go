@@ -530,3 +530,39 @@ func (c Client) WaitQuietForReboot(opts WaitQuietForRebootOptions) (ok bool, det
 	}
 	return false, lastDetail
 }
+
+// ErrShutdownUnsupported means the guest agent has no clean-shutdown endpoint (an
+// agent older than this host). Callers fall back to the ACPI power button.
+var ErrShutdownUnsupported = fmt.Errorf("guest agent does not support shutdown")
+
+// RequestShutdown asks the guest agent to turn Windows off cleanly (a full shutdown,
+// no fast-startup hibernation). A dropped connection after the request was sent
+// counts as accepted.
+func (c Client) RequestShutdown(reason string, delaySeconds int, timeout time.Duration) error {
+	if delaySeconds <= 0 {
+		delaySeconds = 2
+	}
+	if strings.TrimSpace(reason) == "" {
+		reason = "host-shutdown"
+	}
+	if timeout <= 0 {
+		timeout = 15 * time.Second
+	}
+	code, body, err := c.request(http.MethodPost, "/v1/shutdown", map[string]any{
+		"reason":       reason,
+		"delaySeconds": delaySeconds,
+	}, true, c.timeout(timeout))
+	if err != nil {
+		if RebootRequestLikelyAccepted(err) {
+			return nil
+		}
+		return err
+	}
+	if code == http.StatusNotFound || code == http.StatusMethodNotAllowed {
+		return ErrShutdownUnsupported
+	}
+	if code < 200 || code >= 300 {
+		return fmt.Errorf("agent shutdown HTTP %d: %v", code, body)
+	}
+	return nil
+}

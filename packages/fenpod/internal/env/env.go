@@ -638,6 +638,18 @@ func ServicingRebootWaitTimeout() time.Duration {
 // PostSetupCompleteRebootEnabled is a one-shot host reboot after SetupComplete
 // before guest catalog apply (default on). Clears first-boot SCM/WU dirt so the
 // agent service comes up cleanly instead of waiting on an accidental WU reboot.
+// InstalledDiskCacheEnabled reports whether a registered saved-install store may be
+// used (FENPOD_INSTALLED_DISK_CACHE, default on). Off forces Windows Setup to run.
+func InstalledDiskCacheEnabled() bool {
+	return DefaultOn("INSTALLED_DISK_CACHE")
+}
+
+// GuestShutdownTimeout is how long a clean Windows shutdown may take before the
+// caller gives up on it (FENPOD_GUEST_SHUTDOWN_TIMEOUT_SEC, default 180s, min 20s).
+func GuestShutdownTimeout() time.Duration {
+	return time.Duration(envInt("GUEST_SHUTDOWN_TIMEOUT_SEC", 180, 20)) * time.Second
+}
+
 func PostSetupCompleteRebootEnabled() bool {
 	return DefaultOn("POST_SETUPCOMPLETE_REBOOT")
 }

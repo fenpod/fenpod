@@ -23,6 +23,9 @@ type CreateVmSpec struct {
 	AttendedInstall                  bool
 }
 
+// EffectiveDiskGB is the disk size the VM gets (the default when none is set).
+func (s CreateVmSpec) EffectiveDiskGB() int { return s.diskGB() }
+
 func (s CreateVmSpec) diskGB() int {
 	if s.DiskGB > 0 {
 		return s.DiskGB

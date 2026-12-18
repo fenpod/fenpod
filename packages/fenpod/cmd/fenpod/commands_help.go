@@ -42,7 +42,7 @@ var commandDocs = []cmdDoc{
 
 	// Projects & state
 	{Name: "project", Group: "Projects & state", Usage: "project validate|init|verify|up|state <workspace> …", Summary: "Manage a project workspace (fenpod.toml): validate, init, verify, bring up, edit state.", Changes: true},
-	{Name: "project-up", Group: "Projects & state", Usage: "project-up [--project DIR] [--vm-name NAME] [--windows-iso ISO] [--plan] [--dry-run] [--vm-only] [--skip-create] [--apply-guest] [--from-scratch] [--confirm] [--format json|text]", Summary: "One command from project to ready VM: create/install Windows, then apply the guest state.", Changes: true},
+	{Name: "project-up", Group: "Projects & state", Usage: "project-up [--project DIR] [--vm-name NAME] [--windows-iso ISO] [--plan] [--dry-run] [--vm-only] [--skip-create] [--apply-guest] [--from-scratch] [--no-saved-install] [--confirm] [--format json|text]", Summary: "One command from project to ready VM: create/install Windows, then apply the guest state.", Changes: true},
 	{Name: "state", Group: "Projects & state", Usage: "state init|show|add|remove|validate|plan|apply …", Summary: "Edit and apply the desired guest state (apps, bundles, image) of a project.", Changes: true},
 	{Name: "validate-state", Group: "Projects & state", Usage: "validate-state <file> [--format json]", Summary: "Validate a state file (same as: state validate)."},
 	{Name: "plan-state", Group: "Projects & state", Usage: "plan-state <file> [--format json]", Summary: "Show what applying a state file would do (same as: state plan)."},
@@ -61,7 +61,7 @@ var commandDocs = []cmdDoc{
 	{Name: "automate", Group: "VM lifecycle", Usage: "automate [--project DIR] [--vm-name NAME] [--windows-iso ISO] [--install-iso-repacked ISO] [--disk-gb GB] [--skip-create] [--dry-run] [--from-scratch] [--confirm] [--format json|text]", Summary: "End-to-end: create the VM, wait for Windows setup, install the guest agent.", Changes: true},
 	{Name: "resume", Group: "VM lifecycle", Usage: "resume [--vm-name NAME] [--project DIR] [--apply] [--no-interactive] [--format json|text]", Summary: "Detect where an interrupted build stopped and suggest (or run with --apply) the next step.", Changes: true},
 	{Name: "start-vm", Group: "VM lifecycle", Usage: "start-vm [--vm-name NAME] [--project DIR] [--format json|text]", Summary: "Start an existing VM.", Changes: true},
-	{Name: "stop-vm", Group: "VM lifecycle", Usage: "stop-vm [--vm-name NAME] [--project DIR] [--force] [--format json|text]", Summary: "Shut down a VM (--force: hard stop).", Changes: true},
+	{Name: "stop-vm", Group: "VM lifecycle", Usage: "stop-vm [--vm-name NAME] [--project DIR] [--timeout SEC] [--force] [--format json|text]", Summary: "Shut Windows down cleanly, then stop the VM (--force: cut the power at once).", Changes: true},
 	{Name: "destroy-vm", Group: "VM lifecycle", Usage: "destroy-vm [--vm-name NAME] [--project DIR] [--dry-run] [--confirm|-y] [--format json|text]", Summary: "Delete a VM and its disk (irreversible; asks for confirmation).", Changes: true},
 	{Name: "list-vms", Group: "VM lifecycle", Usage: "list-vms [--format json|text]", Summary: "List Fenpod VMs on this host."},
 	{Name: "vm-status", Group: "VM lifecycle", Usage: "vm-status [--vm-name NAME] [--project DIR] [--no-probe] [--format json|text]", Summary: "Show a VM's state (process, ports, guest agent reachability)."},
@@ -93,6 +93,7 @@ var commandDocs = []cmdDoc{
 	{Name: "host", Group: "Host", Usage: "host legal show|accept|list | host status | host install …", Summary: "Host status, third-party licence acceptance, and host tool installation.", Changes: true},
 	{Name: "upgrade", Group: "Host", Usage: "upgrade [--dry-run] [--format json|text]", Summary: "Upgrade the Fenpod CLI itself.", Changes: true},
 	{Name: "cache", Group: "Host", Usage: "cache status|mirror|mirror-url-catalog|mirror-toolchain|mirror-vs-layout|mirror-nuget|mirror-npm …", Summary: "Host-side network mirror for installers, toolchains, NuGet and npm.", Pro: true, Changes: true},
+	{Name: "saved-installs", Group: "Host", Usage: "saved-installs list [--format json|text] | remove KEY | clear", Summary: "Windows installs kept so a rebuild skips Windows Setup: list or remove them.", Pro: true, Changes: true},
 	{Name: "remote", Group: "Host", Usage: "remote init|package|list|status|doctor|revoke|complete-claim …", Summary: "Enrol and manage remote (managed) Windows hosts.", Pro: true, Changes: true},
 
 	// Diagnostics

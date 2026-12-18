@@ -42,6 +42,10 @@ type ApplyOptions struct {
 	SkipGate bool
 	Timeout  time.Duration
 	LogPath  string
+	// FreshInstall: this run installed Windows on the VM and nothing has changed
+	// it since, so the restart before the first apply may keep the install for
+	// later rebuilds.
+	FreshInstall bool
 }
 
 func LoadGuestCatalogPlanFile(path string) (map[string]any, error) {
@@ -219,7 +223,7 @@ func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
 		if pub := deployprogress.Active(); pub != nil {
 			pub.BeginPhase(deployprogress.PhasePostSetupReboot, "post-SetupComplete reboot")
 		}
-		if err := ensurePostSetupCompleteReboot(client, opts.VMDir); err != nil {
+		if err := ensurePostInstallRestart(client, opts.VMDir, opts.FreshInstall); err != nil {
 			errors = append(errors, err.Error())
 			observability.PrintOperationFailure(observability.FailureReport{
 				Headline:             "Post-SetupComplete reboot failed",

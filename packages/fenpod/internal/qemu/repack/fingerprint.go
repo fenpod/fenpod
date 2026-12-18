@@ -10,6 +10,9 @@ import (
 	"sort"
 )
 
+// AgentTokenFile is the guest agent token inside the provisioning staging tree.
+const AgentTokenFile = "token.txt"
+
 // Fingerprint returns the 16-char cache key (source + Autounattend + optional viostor/staging).
 func Fingerprint(sourceISO, autounattendXML, driverTree, provisioningStaging string) (string, error) {
 	h := sha256.New()
@@ -114,6 +117,12 @@ func hashTree(h io.Writer, root string) error {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
+		if rel == AgentTokenFile {
+			// The token is random per VM directory. It is not part of what makes
+			// two install ISOs the same: the ISO's own token travels in its sidecar
+			// and the VM adopts it (see Metadata.AgentToken).
+			continue
+		}
 		if _, err := h.Write([]byte(rel)); err != nil {
 			return err
 		}

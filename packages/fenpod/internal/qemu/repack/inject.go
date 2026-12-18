@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/fenpod/fenpod/packages/fenpod/internal/env"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu/virtio"
 )
 
 // CopyDriverTree copies viostor/ and NetKVM/ onto the ISO root.
@@ -80,6 +81,55 @@ func copyTree(src, dst string) error {
 	})
 }
 
+// driverTreeFolders are the virtio-win folders Windows Setup needs: the disk driver
+// (without it Setup sees no disk) and the network driver.
+func driverTreeFolders() []string {
+	arch := VirtioWinArchDir()
+	return []string{
+		filepath.ToSlash(filepath.Join("viostor", "w11", arch)),
+		filepath.ToSlash(filepath.Join("NetKVM", "w11", arch)),
+	}
+}
+
+// driverTreeReady reports whether treeRoot already holds both drivers.
+func driverTreeReady(treeRoot string) bool {
+	arch := VirtioWinArchDir()
+	return fileExists(filepath.Join(treeRoot, "viostor", "w11", arch, "viostor.inf")) &&
+		fileExists(filepath.Join(treeRoot, "NetKVM", "w11", arch, "netkvm.inf"))
+}
+
+// EnsureDriverTree returns the folder with the drivers Windows Setup needs, in
+// cacheDir. Cheapest source first: drivers already extracted, a virtio-win ISO
+// already on this machine (virtioISO, FENPOD_QEMU_VIRTIO_WIN_ISO, cache, iso-drop),
+// a registered partial fetch of just these folders, and last the whole ISO.
+func EnsureDriverTree(virtioISO, cacheDir string) (string, error) {
+	guestTree := filepath.Join(cacheDir, "virtio-win-driver-tree")
+	if virtioISO == "" && driverTreeReady(guestTree) {
+		return guestTree, nil
+	}
+	path := virtioISO
+	if path == "" {
+		path = virtio.Resolve(cacheDir)
+	}
+	if path == "" {
+		if virtio.FetchDriverTree(guestTree, driverTreeFolders()) && driverTreeReady(guestTree) {
+			return guestTree, nil
+		}
+		var err error
+		path, err = virtio.Ensure(cacheDir, false)
+		if err != nil {
+			return "", err
+		}
+		if path == "" {
+			return "", fmt.Errorf(
+				"virtio-win.iso is required to prepare the install media " +
+					"(pass --virtio-iso / --driver-tree, or enable FENPOD_QEMU_VIRTIO_WIN auto-download)",
+			)
+		}
+	}
+	return EnsureDriverTreeFromVirtioISO(path, guestTree)
+}
+
 // EnsureDriverTreeFromVirtioISO extracts viostor/NetKVM for the host arch into treeRoot.
 func EnsureDriverTreeFromVirtioISO(virtioISO, treeRoot string) (string, error) {
 	if !fileExists(virtioISO) {
@@ -93,10 +143,7 @@ func EnsureDriverTreeFromVirtioISO(virtioISO, treeRoot string) (string, error) {
 	if err := os.MkdirAll(treeRoot, 0o755); err != nil {
 		return "", err
 	}
-	members := []string{
-		filepath.ToSlash(filepath.Join("viostor", "w11", arch)),
-		filepath.ToSlash(filepath.Join("NetKVM", "w11", arch)),
-	}
+	members := driverTreeFolders()
 	var tool string
 	var args []string
 	if bsdtar, err := LookPath("bsdtar"); err == nil {

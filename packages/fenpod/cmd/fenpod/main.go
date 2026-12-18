@@ -54,6 +54,7 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/trust"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/tui"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/unattend"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/vmstop"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/watchsetup"
 )
 
@@ -3304,6 +3305,7 @@ func cmdStartVM(args []string) error {
 func cmdStopVM(args []string) error {
 	format := "json"
 	force := false
+	timeout := vmstop.DefaultTimeout
 	vmName := ""
 	projectDir := ""
 	for i := 0; i < len(args); i++ {
@@ -3311,6 +3313,16 @@ func cmdStopVM(args []string) error {
 		switch {
 		case a == "--force":
 			force = true
+		case a == "--timeout":
+			if i+1 >= len(args) {
+				return fmt.Errorf("--timeout requires seconds")
+			}
+			i++
+			n, err := strconv.Atoi(args[i])
+			if err != nil || n <= 0 {
+				return fmt.Errorf("--timeout requires a positive number of seconds, got %q", args[i])
+			}
+			timeout = time.Duration(n) * time.Second
 		case a == "--format":
 			if i+1 >= len(args) {
 				return fmt.Errorf("--format requires json or text")
@@ -3340,10 +3352,33 @@ func cmdStopVM(args []string) error {
 		}
 	}
 	vmName = project.ResolveVMName(vmName, projectDir)
+	// Without --force, Windows is asked to shut down first: cutting the power loses
+	// unsaved data and, repeated, sends Windows into Automatic Repair.
+	how := "power cut (--force)"
+	clean := false
+	if !force {
+		fmt.Fprintf(os.Stderr, "Shutting down Windows in %s (up to %s; --force cuts the power at once)…\n", vmName, timeout)
+		res, gerr := vmstop.Graceful(vmName, vmstop.Options{Timeout: timeout})
+		switch {
+		case gerr == nil && res.Method == vmstop.MethodNotRunning:
+			how = "was not running"
+			clean = true
+		case gerr == nil:
+			how = fmt.Sprintf("clean shutdown via %s in %s", res.Method, res.Elapsed.Round(time.Second))
+			clean = true
+		case errors.Is(gerr, vmstop.ErrTimeout):
+			how = fmt.Sprintf("Windows did not shut down within %s: power cut", timeout)
+			fmt.Fprintf(os.Stderr, "warning: %s\n", how)
+		default:
+			how = fmt.Sprintf("could not ask Windows to shut down (%v): power cut", gerr)
+			fmt.Fprintf(os.Stderr, "warning: %s\n", how)
+		}
+	}
+	// Reaps QEMU if it is still there and clears the pid file and sockets.
 	if err := qemu.StopVM(vmName, force); err != nil {
 		return err
 	}
-	msg := fmt.Sprintf("stopped VM %s (force=%v)", vmName, force)
+	msg := fmt.Sprintf("stopped VM %s (%s)", vmName, how)
 	if format == "text" {
 		fmt.Println(msg)
 		return nil
@@ -3351,7 +3386,8 @@ func cmdStopVM(args []string) error {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(map[string]any{
-		"ok": true, "implementation": "go", "vm_name": vmName, "force": force, "message": msg,
+		"ok": true, "implementation": "go", "vm_name": vmName, "force": force,
+		"clean_shutdown": clean, "message": msg,
 	})
 }
 
@@ -6342,6 +6378,7 @@ func cmdProjectUp(args []string) error {
 	vmName := ""
 	planPath := ""
 	windowsISO := ""
+	noSavedInstall := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -6357,6 +6394,8 @@ func cmdProjectUp(args []string) error {
 			confirmDestroy = true
 		case a == "--skip-create":
 			skipCreate = true
+		case a == "--no-saved-install":
+			noSavedInstall = true
 		case a == "--windows-iso":
 			if i+1 >= len(args) {
 				return fmt.Errorf("--windows-iso requires a path")
@@ -6415,6 +6454,7 @@ func cmdProjectUp(args []string) error {
 		VMName:         vmName,
 		PlanPath:       planPath,
 		WindowsISO:     windowsISO,
+		NoSavedInstall: noSavedInstall,
 	})
 	if format == "text" {
 		fmt.Println(tui.RenderSteps(projectup.FormatText(res), res.Automate.Steps))

@@ -14,6 +14,7 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/env"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/executor/apply"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/executor/guest"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/installcache"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/project"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/scratch"
@@ -45,6 +46,9 @@ type Options struct {
 	VMName         string
 	PlanPath       string
 	WindowsISO     string
+	// NoSavedInstall runs Windows Setup even when a saved install could be reused,
+	// and does not save this one.
+	NoSavedInstall bool
 }
 
 // Run composes automate (+ optional apply --guest). First-time create still fail-closed via automate.
@@ -147,6 +151,7 @@ func Run(opts Options) Result {
 		HarnessRoot:    opts.HarnessRoot,
 		VMName:         opts.VMName,
 		CreateSpec:     createSpec,
+		NoSavedInstall: opts.NoSavedInstall,
 	})
 	res.Automate = auto
 	if !auto.OK {
@@ -158,6 +163,20 @@ func Run(opts Options) Result {
 		return res
 	}
 	if opts.VMOnly || !opts.ApplyGuest {
+		// A fresh install is kept for later rebuilds when a saved-install store is
+		// registered: only now is the disk known to hold nothing but Windows.
+		if auto.FreshInstall && !opts.DryRun && !opts.NoSavedInstall && installcache.Store() != nil {
+			if req, ok := installcache.RequestForVMDir(auto.VMDir); ok && installcache.Store().Wanted(req) {
+				if err := apply.EnsurePostInstallRestart(auto.VMDir, true); err != nil {
+					pub.Fail(err.Error())
+					res.OK = false
+					res.Status = "post_install_restart_failed"
+					res.Message = err.Error()
+					res.FinishedAt = time.Now().UTC().Format(time.RFC3339)
+					return res
+				}
+			}
+		}
 		pub.Complete("VM ready (guest apply not requested)")
 		res.OK = true
 		if opts.DryRun {
@@ -200,6 +219,8 @@ func Run(opts Options) Result {
 			PlanPath: planPath,
 			VMDir:    auto.VMDir,
 			DryRun:   opts.DryRun,
+			// Only a fresh install of this very run may be kept for rebuilds.
+			FreshInstall: auto.FreshInstall && !opts.NoSavedInstall,
 		})
 	}
 	res.ApplyGuest = &guestApply

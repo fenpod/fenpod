@@ -105,10 +105,26 @@ func EnsureAgentToken(vmDir string) (string, error) {
 		return "", err
 	}
 	tok := base64.RawURLEncoding.EncodeToString(buf)
-	if err := os.WriteFile(path, []byte(tok+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(tok+"\n"), 0o600); err != nil {
 		return "", err
 	}
 	return tok, nil
+}
+
+// WriteAgentToken stores token as the VM's agent token (owner-readable only).
+func WriteAgentToken(vmDir, token string) error {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return fmt.Errorf("empty agent token")
+	}
+	cache := filepath.Join(vmDir, ".fenpod")
+	if err := os.MkdirAll(cache, 0o755); err != nil {
+		return err
+	}
+	path := filepath.Join(cache, "agent-token.txt")
+	// Remove first: WriteFile keeps the mode of an existing file.
+	_ = os.Remove(path)
+	return os.WriteFile(path, []byte(token+"\n"), 0o600)
 }
 
 func defaultAgentConfigJSON() map[string]any {
@@ -166,5 +182,6 @@ func StageFenpodAgent(staging, vmDir, tokenVMDir string) error {
 	if err := os.WriteFile(filepath.Join(staging, "config.json"), append(cfg, '\n'), 0o644); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(staging, "token.txt"), []byte(token+"\n"), 0o644)
+	_ = os.Remove(filepath.Join(staging, "token.txt"))
+	return os.WriteFile(filepath.Join(staging, "token.txt"), []byte(token+"\n"), 0o600)
 }

@@ -136,7 +136,7 @@ One command from project to ready VM: create/install Windows, then apply the gue
 - Edition: Community · ⚠️ changes VMs/host
 
 ```sh
-fenpod project-up [--project DIR] [--vm-name NAME] [--windows-iso ISO] [--plan] [--dry-run] [--vm-only] [--skip-create] [--apply-guest] [--from-scratch] [--confirm] [--format json|text]
+fenpod project-up [--project DIR] [--vm-name NAME] [--windows-iso ISO] [--plan] [--dry-run] [--vm-only] [--skip-create] [--apply-guest] [--from-scratch] [--no-saved-install] [--confirm] [--format json|text]
 ```
 
 Example:
@@ -375,12 +375,16 @@ fenpod start-vm --vm-name dev1
 
 ### `stop-vm`
 
-Shut down a VM (--force: hard stop).
+Shut Windows down cleanly, then stop the VM (--force: cut the power at once).
+
+Windows is asked to shut down through the guest agent, or with the ACPI power
+button when the agent cannot be reached. If it is still running after
+`--timeout` seconds (default 120), the VM is powered off and the command says so.
 
 - Edition: Community · ⚠️ changes VMs/host
 
 ```sh
-fenpod stop-vm [--vm-name NAME] [--project DIR] [--force] [--format json|text]
+fenpod stop-vm [--vm-name NAME] [--project DIR] [--timeout SEC] [--force] [--format json|text]
 ```
 
 Example:
@@ -793,6 +797,29 @@ Example:
 
 ```sh
 fenpod cache status
+```
+
+### `saved-installs`
+
+Windows installs kept so a rebuild skips Windows Setup: list or remove them.
+
+After a fresh install, Fenpod Pro shuts Windows down once and keeps a copy of the
+disk. Building the same VM again (same Windows media, answer file, disk size and
+firmware) starts from that copy instead of running Windows Setup. Each VM gets
+its own full copy, so removing a saved install never affects a VM. Installs
+older than 30 days are replaced by the next fresh install.
+`fenpod project up --no-saved-install` forces Windows Setup to run.
+
+- Edition: **Pro** · ⚠️ changes VMs/host
+
+```sh
+fenpod saved-installs list [--format json|text] | remove KEY | clear
+```
+
+Example:
+
+```sh
+fenpod saved-installs list
 ```
 
 ### `remote`

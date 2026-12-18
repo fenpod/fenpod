@@ -15,6 +15,9 @@ type Options struct {
 	DriverTree          string
 	ProvisioningStaging string
 	Force               bool
+	// RequireAgentToken, when set, is the token the ISO must embed (an explicit
+	// FENPOD_AGENT_TOKEN). A cached ISO with another token is rebuilt, not reused.
+	RequireAgentToken string
 }
 
 // Result is the outcome of a repack (cache hit or rebuild).
@@ -49,23 +52,8 @@ func EnsureRepackedInstallISO(opts Options) (*Result, error) {
 
 	tree := opts.DriverTree
 	if tree == "" {
-		virtioPath := opts.VirtioISO
-		if virtioPath == "" {
-			var err error
-			virtioPath, err = EnsureVirtioISO("", opts.CacheDir)
-			if err != nil {
-				return nil, err
-			}
-			if virtioPath == "" {
-				return nil, fmt.Errorf(
-					"virtio-win.iso is required for QEMU install repack " +
-						"(pass --virtio-iso / --driver-tree, or enable FENPOD_QEMU_VIRTIO_WIN auto-download)",
-				)
-			}
-		}
-		guestTree := filepath.Join(opts.CacheDir, "virtio-win-driver-tree")
 		var err error
-		tree, err = EnsureDriverTreeFromVirtioISO(virtioPath, guestTree)
+		tree, err = EnsureDriverTree(opts.VirtioISO, opts.CacheDir)
 		if err != nil {
 			return nil, err
 		}
@@ -86,13 +74,14 @@ func EnsureRepackedInstallISO(opts Options) (*Result, error) {
 		ProvisioningEmbedded: opts.ProvisioningStaging != "" && dirExists(opts.ProvisioningStaging),
 	}
 
-	if !opts.Force && metadataMatches(output, meta) {
-		if st, err := os.Stat(output); err == nil && st.Size() > MinRepackedISOBytes {
-			if err := verifyRepackedISOArchive(output); err == nil {
-				return &Result{ISOPath: output, Fingerprint: fp, Cached: true, Metadata: meta}, nil
-			}
-			invalidateCache(output)
+	if stored, ok := reusableCachedISO(output, meta, opts); ok {
+		if err := verifyRepackedISOArchive(output); err == nil {
+			return &Result{ISOPath: output, Fingerprint: fp, Cached: true, Metadata: stored}, nil
 		}
+		invalidateCache(output)
+	}
+	if meta.ProvisioningEmbedded {
+		meta.AgentToken = stagedAgentToken(opts.ProvisioningStaging)
 	}
 
 	if _, err := requireXorriso(); err != nil {
