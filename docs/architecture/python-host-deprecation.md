@@ -9,7 +9,7 @@ This page replaces the former migration plan (`host-python-to-go-migration.md`) 
 | Was (Python host) | Now (Go host) |
 |-------------------|---------------|
 | pipx / PyPI install; `install.sh --python`, `--pypi`, `--venv-only` | `./install.sh` (Go build from a checkout, or the GitHub Release binary); `packaging/homebrew/fenpod-go.rb`. The old flags exit with an error |
-| `FENPOD_HOST_IMPL=python` | Rejected by `install.sh` and `scripts/e2e-qemu-local.sh` |
+| `FENPOD_HOST_IMPL=python` | Rejected by `install.sh`, `scripts/fenpod` and `scripts/e2e-qemu-local.sh` |
 | pytest suites, `scripts/host-parity.sh` | `./scripts/run-tests.sh` (Go only), `scripts/host-contract.sh`; live VM: `./scripts/e2e-qemu-local.sh` |
 | `host-pytest` deploy steps | `host-check` (declarative TOML) or `host-script`; `fenpod project verify` fails on `host-pytest` with a clear error |
 | Python helper scripts (JSON, PowerShell validation, ISO pick, agent gate, UI bridge) | `fenpod json get\|exists`, `fenpod validate-powershell`, `fenpod image pick-iso`, `fenpod agent-gate-checklist`, `fenpod guest-agent ui-bridge` |

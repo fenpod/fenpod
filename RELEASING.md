@@ -6,7 +6,7 @@ editLink: https://github.com/fenpod/fenpod/edit/main/RELEASING.md
 
 # Releasing (monorepo)
 
-This repo ships a **Go host CLI** (`packages/fenpod`) and a **Go guest agent** (`packages/fenpod-agent`) for **Fenpod**. There are no Python distributions any more (the Python host `fenpod` and the PyPI packages were retired on 2026-11-17). Version bumps are coordinated manually when you cut a release. The canonical repository is **`https://github.com/fenpod/fenpod`** (CI: `.github/workflows/ci.yml`; releases: `.github/workflows/release.yml`); there is no other forge or mirror. Repositories: [docs/GITHUB_REPOSITORY.md](docs/GITHUB_REPOSITORY.md). Naming: [docs/BRANDING.md](docs/BRANDING.md).
+This repo ships a **Go host CLI** (`packages/fenpod`) and a **Go guest agent** (`packages/fenpod-agent`) for **Fenpod**. There are no Python distributions: the earlier Python host was removed on 2026-11-17, before the first public release. Version bumps are coordinated manually when you cut a release. The canonical repository is **`https://github.com/fenpod/fenpod`** (CI: `.github/workflows/ci.yml`; releases: `.github/workflows/release.yml`); there is no other forge or mirror. Repositories: [docs/GITHUB_REPOSITORY.md](docs/GITHUB_REPOSITORY.md). Naming: [docs/BRANDING.md](docs/BRANDING.md).
 
 ## Release artifacts
 

@@ -12,7 +12,7 @@ editLink: https://github.com/fenpod/fenpod/edit/main/docs/licenses.md
 | Product | License |
 |---------|---------|
 | **Fenpod Community** | [Apache License 2.0](https://github.com/fenpod/fenpod/blob/main/LICENSE) — see also [`NOTICE`](https://github.com/fenpod/fenpod/blob/main/NOTICE) |
-| **Fenpod Pro** | Proprietary EULA (private distribution; not Apache-2.0) |
+| **Fenpod Pro** | Proprietary EULA (not Apache-2.0). The source is private; the binaries are published as releases of `fenpod/fenpod-pro-dist` |
 
 How the editions differ technically: **[Editions](./editions.md)**. Pro details: [Fenpod website](https://fenpod.com).
 
