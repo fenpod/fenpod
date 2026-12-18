@@ -247,70 +247,35 @@ func portInUse(port int) bool {
 	return false
 }
 
+// killForeignListeners no longer kills anything: another process on the artifact
+// port may be a second Fenpod run (another project or VM) whose install must not be
+// interrupted. It returns a clear error naming the process instead.
 func killForeignListeners(port int) error {
 	pids, err := listenerPIDs(port)
 	if err != nil {
 		return err
 	}
 	self := os.Getpid()
-	var foreign []int
 	for _, pid := range pids {
 		if pid == self {
 			continue
 		}
-		foreign = append(foreign, pid)
-	}
-	if len(foreign) == 0 {
-		return nil
-	}
-	for _, pid := range foreign {
-		proc, err := os.FindProcess(pid)
-		if err != nil {
-			continue
-		}
-		_ = proc.Signal(os.Interrupt)
-	}
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		alive := false
-		for _, pid := range foreign {
-			if processAlive(pid) {
-				alive = true
-				break
-			}
-		}
-		if !alive {
-			return nil
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	for _, pid := range foreign {
-		proc, err := os.FindProcess(pid)
-		if err != nil {
-			continue
-		}
-		_ = proc.Kill()
+		return fmt.Errorf(
+			"artifact HTTP port %d is used by another process (pid %d%s) — "+
+				"wait for that Fenpod run to finish or stop it, or set FENPOD_ARTIFACT_HTTP_PORT to a free port",
+			port, pid, processLabel(pid),
+		)
 	}
 	return nil
 }
 
-// freePort stops the in-process server and foreign listeners (tests / legacy).
-func freePort(port int) error {
-	ownedMu.Lock()
-	s := owned
-	owned = nil
-	ownedRefs = 0
-	ownedMu.Unlock()
-	if s != nil {
-		s.httpClose()
+// processLabel returns ": <command>" for a pid when the OS exposes it (Linux /proc).
+func processLabel(pid int) string {
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/comm", pid))
+	if err != nil {
+		return ""
 	}
-	if err := killForeignListeners(port); err != nil {
-		return err
-	}
-	if portInUse(port) {
-		return fmt.Errorf("port %d still busy after stopping in-process server", port)
-	}
-	return nil
+	return ": " + strings.TrimSpace(string(raw))
 }
 
 func listenerPIDs(port int) ([]int, error) {
