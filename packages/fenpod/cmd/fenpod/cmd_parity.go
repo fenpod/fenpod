@@ -186,7 +186,7 @@ func cmdVMInput(args []string) error {
 	action := ""
 	button := "left"
 	double := false
-	width, height := 1024, 768
+	width, height := 0, 0 // 0 = the guest screen size (latest screenshot)
 	var positionals []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -248,6 +248,15 @@ func cmdVMInput(args []string) error {
 	vmDir, err := paths.QemuVMDir(vmName)
 	if err != nil {
 		return err
+	}
+	if width <= 0 || height <= 0 {
+		w, h := guestScreenSize(vmDir)
+		if width <= 0 {
+			width = w
+		}
+		if height <= 0 {
+			height = h
+		}
 	}
 	sock := qemu.CommandSocketPath(vmDir)
 	var res vminput.Result
