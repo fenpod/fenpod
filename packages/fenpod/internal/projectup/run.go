@@ -58,14 +58,28 @@ type Options struct {
 
 // Run composes automate (+ optional apply --guest). First-time create still fail-closed via automate.
 func Run(opts Options) Result {
+	started := time.Now()
 	res := run(opts)
-	res.Timings = collectTimings(res)
+	res.Timings = withUntimedRest(collectTimings(res), time.Since(started))
 	if !opts.DryRun {
 		if summary := timing.Format("Where the time went", res.Timings); summary != "" {
 			fmt.Fprintln(os.Stderr, summary)
 		}
 	}
 	return res
+}
+
+// withUntimedRest adds a last line for time no phase accounts for, so the phases
+// add up to how long the command really took.
+func withUntimedRest(phases []timing.Phase, wall time.Duration) []timing.Phase {
+	if len(phases) == 0 {
+		return phases
+	}
+	rest := wall - timing.Total(phases)
+	if rest < time.Second {
+		return phases
+	}
+	return append(phases, timing.Phase{Name: "Everything else", Seconds: float64(rest.Round(100*time.Millisecond)) / float64(time.Second)})
 }
 
 // automateStepNames says in plain words what each automate step spends its time on.
@@ -155,6 +169,7 @@ func run(opts Options) Result {
 	// Defers run LIFO: QuiesceForGuest (republish+hold) then ClearActive then
 	// artifact release — guest tray can poll the terminal frame before :18765 dies.
 	if httpBase != "" {
+		deployprogress.GuestReads = artifact.HostProgressReads
 		defer deployprogress.QuiesceForGuest(pub)
 	}
 	if opts.FromScratch {

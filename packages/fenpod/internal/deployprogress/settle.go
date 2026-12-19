@@ -18,21 +18,63 @@ const GuestPollSettle = GuestPollRepublishCount * GuestPollInterval
 // sleepFn is replaced in tests.
 var sleepFn = time.Sleep
 
-// QuiesceForGuest re-publishes the current snapshot GuestPollRepublishCount
-// times, waiting GuestPollInterval between writes. Call via defer after
+// GuestReads reports the reads of the host's progress served by this process:
+// how many began, the highest numbered one answered in full, and whether this
+// process runs the server at all. projectup sets it to artifact.HostProgressReads;
+// nil (or serving false) keeps the fixed wait.
+var GuestReads func() (started, answered uint64, serving bool)
+
+// guestReadCheckInterval is how often QuiesceForGuest looks for the guest's read.
+const guestReadCheckInterval = 100 * time.Millisecond
+
+// QuiesceForGuest publishes the current snapshot once more and gives the guest
+// tray the chance to read it before the HTTP server stops. Call via defer after
 // artifact.Acquire when a Publisher is serving host-to-guest.json through that
-// listener — including after Complete/Fail — so the guest tray can catch the
-// terminal frame before the HTTP server stops.
+// listener, including after Complete/Fail.
 //
-// pub may be nil (early failure before New); the hold still runs so callers can
+// When this process runs the server it knows what the guest read:
+//   - the guest read the progress after this publish: done, usually within one
+//     guest poll (GuestPollInterval) instead of the full wait;
+//   - nothing in the guest ever read it (no tray, no desktop session): there is
+//     nobody to wait for.
+//
+// Otherwise the snapshot is re-published GuestPollRepublishCount times,
+// GuestPollInterval apart, as before. That is also the longest this ever takes.
+//
+// pub may be nil (early failure before New); the wait still runs so callers can
 // always defer QuiesceForGuest(pub) after Acquire.
 func QuiesceForGuest(pub *Publisher) {
-	for i := 0; i < GuestPollRepublishCount; i++ {
+	republish := func() {
 		if pub != nil {
 			pub.mu.Lock()
 			pub.publishLocked()
 			pub.mu.Unlock()
 		}
+	}
+	if GuestReads != nil {
+		if started, _, serving := GuestReads(); serving {
+			if started == 0 {
+				republish()
+				return
+			}
+			republish()
+			// Reads numbered above this began after the publish above.
+			published, _, _ := GuestReads()
+			checksPerPoll := int(GuestPollInterval / guestReadCheckInterval)
+			for i := 0; i < GuestPollRepublishCount*checksPerPoll; i++ {
+				if _, answered, _ := GuestReads(); answered > published {
+					return
+				}
+				sleepFn(guestReadCheckInterval)
+				if (i+1)%checksPerPoll == 0 {
+					republish()
+				}
+			}
+			return
+		}
+	}
+	for i := 0; i < GuestPollRepublishCount; i++ {
+		republish()
 		sleepFn(GuestPollInterval)
 	}
 }
