@@ -17,7 +17,8 @@ import (
 //
 // Every condition given must hold. registry_value holds when the value exists
 // and is not one of not_in (default: not empty). file holds when it exists;
-// %NAME% is replaced from the environment.
+// %NAME% is replaced from the environment, and * stands for any part of a name
+// (a version in a folder name).
 type installedWhenSpec struct {
 	registry *registryValueCondition
 	file     string
@@ -34,7 +35,9 @@ type installedProbes struct {
 	// registryValue returns a string value under a key such as HKLM\SOFTWARE\X.
 	registryValue func(key, name string) (value string, found bool)
 	fileExists    func(path string) bool
-	expandEnv     func(string) string
+	// glob returns the existing files a pattern with * matches.
+	glob      func(pattern string) []string
+	expandEnv func(string) string
 }
 
 // parseInstalledWhen reads the optional installed_when part of an install spec.
@@ -113,7 +116,16 @@ func installedWhen(spec installedWhenSpec, probes installedProbes) (installed bo
 		if probes.expandEnv != nil {
 			path = probes.expandEnv(path)
 		}
-		if probes.fileExists == nil || !probes.fileExists(path) {
+		if strings.Contains(path, "*") {
+			var matches []string
+			if probes.glob != nil {
+				matches = probes.glob(path)
+			}
+			if len(matches) == 0 {
+				return false, ""
+			}
+			path = matches[len(matches)-1]
+		} else if probes.fileExists == nil || !probes.fileExists(path) {
 			return false, ""
 		}
 		seen = append(seen, path)

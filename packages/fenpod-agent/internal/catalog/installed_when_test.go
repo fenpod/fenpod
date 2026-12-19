@@ -3,6 +3,8 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"path"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -25,7 +27,17 @@ func registryWith(values map[string]string) installedProbes {
 			return v, ok
 		},
 		fileExists: func(p string) bool { _, ok := values["file|"+p]; return ok },
-		expandEnv:  func(s string) string { return strings.ReplaceAll(s, "%ProgramFiles%", `C:\Program Files`) },
+		glob: func(pattern string) []string {
+			var out []string
+			for k := range values {
+				if ok, _ := path.Match(strings.ReplaceAll("file|"+pattern, `\`, "/"), strings.ReplaceAll(k, `\`, "/")); ok {
+					out = append(out, strings.TrimPrefix(k, "file|"))
+				}
+			}
+			sort.Strings(out)
+			return out
+		},
+		expandEnv: func(s string) string { return strings.ReplaceAll(s, "%ProgramFiles%", `C:\Program Files`) },
 	}
 }
 
@@ -124,5 +136,32 @@ func TestRunProviderStepReportsABrokenInstalledWhen(t *testing.T) {
 	_, err := RunProviderStep(context.Background(), Step{PackageID: "thing", Provider: "winget", Install: raw}, ProviderContext{})
 	if err == nil || !strings.Contains(err.Error(), "thing") || !strings.Contains(err.Error(), "unknown condition") {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestInstalledWhenFileWithAVersionInItsFolder(t *testing.T) {
+	// Store-style packages sit in a folder named after their version.
+	install := InstallSpec{"installed_when": map[string]any{
+		"file": `%ProgramFiles%\WindowsApps\Microsoft.WindowsTerminal_*_*__8wekyb3d8bbwe\wt.exe`,
+	}}
+	spec, ok, err := parseInstalledWhen(install)
+	if err != nil || !ok {
+		t.Fatalf("parse: ok=%v err=%v", ok, err)
+	}
+	apps := `C:\Program Files\WindowsApps\`
+	present := map[string]string{
+		"file|" + apps + `Microsoft.WindowsTerminal_1.24.11911.0_x64__8wekyb3d8bbwe\wt.exe`: "",
+		// The bundle folder of the same package has no program in it.
+		"file|" + apps + `Microsoft.WindowsTerminal_3001.24.11911.0_neutral_~_8wekyb3d8bbwe\AppxMetadata`: "",
+	}
+	installed, found := installedWhen(spec, registryWith(present))
+	if !installed || !strings.Contains(found, `1.24.11911.0_x64`) {
+		t.Fatalf("installed=%v found=%q", installed, found)
+	}
+	if installed, _ := installedWhen(spec, registryWith(map[string]string{"file|" + apps + `Microsoft.Other_1.0_x64__8wekyb3d8bbwe\wt.exe`: ""})); installed {
+		t.Error("another package's folder must not match")
+	}
+	if installed, _ := installedWhen(spec, installedProbes{}); installed {
+		t.Error("no lookups: must not count as installed")
 	}
 }

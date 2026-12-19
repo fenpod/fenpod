@@ -4,6 +4,7 @@ package catalog
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -56,6 +57,19 @@ func platformInstalledProbes() installedProbes {
 	return installedProbes{
 		registryValue: readRegistryString,
 		fileExists:    fileExists,
+		glob:          globFiles,
 		expandEnv:     expandPercentEnv,
 	}
+}
+
+// globFiles returns the files (not folders) a pattern matches, in name order.
+func globFiles(pattern string) []string {
+	matches, _ := filepath.Glob(pattern)
+	var files []string
+	for _, m := range matches {
+		if fileExists(m) {
+			files = append(files, m)
+		}
+	}
+	return files
 }

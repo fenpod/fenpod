@@ -549,7 +549,10 @@
           "winget_args": [
             "--accept-package-agreements",
             "--accept-source-agreements"
-          ]
+          ],
+          "installed_when": {
+            "file": "%ProgramFiles%\\WindowsApps\\Microsoft.PowerShell_*_*__8wekyb3d8bbwe\\pwsh.exe"
+          }
         }
       },
       "default_version": "latest",
@@ -566,7 +569,10 @@
           "winget_args": [
             "--accept-package-agreements",
             "--accept-source-agreements"
-          ]
+          ],
+          "installed_when": {
+            "file": "%ProgramFiles%\\WindowsApps\\Microsoft.WindowsTerminal_*_*__8wekyb3d8bbwe\\wt.exe"
+          }
         }
       },
       "default_version": "latest",

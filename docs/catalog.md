@@ -162,7 +162,7 @@ Each provider asks its package manager whether a package is installed and skips 
 | Condition | Holds when |
 |---|---|
 | `registry_value` (`key`, `name`, optional `not_in`) | the value exists and is not one of `not_in` (default: not empty). Keys start with `HKLM`, `HKCU` or `HKCR`. |
-| `file` | the file exists; `%ProgramFiles%` and other `%NAME%` parts come from the guest's environment. |
+| `file` | the file exists; `%ProgramFiles%` and other `%NAME%` parts come from the guest's environment, and `*` stands for any part of a name, such as the version in a Store package's folder (`%ProgramFiles%\\WindowsApps\\Microsoft.WindowsTerminal_*_*__8wekyb3d8bbwe\\wt.exe`). |
 
 Every condition given must hold. The step is then logged as `already installed (...) - skip`, before the provider is started; a `post_script` still runs. A package without `installed_when` behaves as before.
 
