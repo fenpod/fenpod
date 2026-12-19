@@ -68,7 +68,7 @@ Fenpod is built around **QEMU**. For any workflow that creates or drives a Windo
 
 | Host | Typical install |
 |------|-----------------|
-| **macOS** | `./install.sh`, `fenpod setup-host --install`, or `brew install --HEAD ./packaging/homebrew/fenpod-go.rb` (pulls qemu/xorriso/p7zip). |
+| **macOS** | `./install.sh`, `fenpod setup-host --install`, or Homebrew from a local tap (`brew install --HEAD "$USER/local/fenpod-go"`, see `packaging/README.md`; pulls qemu/xorriso/p7zip). |
 | **Linux** | `./install.sh` / `fenpod setup-host --install`, or distro packages so **`qemu-system-*`**, **xorriso**, and **7z** are on `PATH`. |
 
 **Exception (not for VM work):** Track **A** (offline tests only) and **CI** may run **`fenpod setup-host --skip-qemu-check`** with **`FENPOD_SKIP_QEMU_CHECK=1`**. Do **not** use that skip for tracks **C** or **D** — `automate` and `create-vm` **require** a working QEMU installation.

@@ -34,12 +34,30 @@ Environment:
 USAGE
 }
 
+# need_value OPTION VALUE: an option's value must be given and not blank.
+need_value() {
+  case "$2" in
+    ''|*[![:space:]]*) ;;
+    *) set -- "$1" "" ;;
+  esac
+  if [ -z "$2" ] || [ "${2#--}" != "$2" ]; then
+    echo "error: $1 needs a value" >&2
+    exit 2
+  fi
+}
+
 while [ $# -gt 0 ]; do
   case "$1" in
-    --windows-iso) WINDOWS_ISO="${2:-}"; shift 2 ;;
-    --project) PROJECT="${2:-}"; shift 2 ;;
-    --vm-name) VM_NAME="${2:-}"; shift 2 ;;
-    --runs) RUNS="${2:-}"; shift 2 ;;
+    --windows-iso|--project|--vm-name|--runs)
+      [ $# -ge 2 ] || set -- "$1" ""
+      need_value "$1" "$2"
+      case "$1" in
+        --windows-iso) WINDOWS_ISO="$2" ;;
+        --project) PROJECT="$2" ;;
+        --vm-name) VM_NAME="$2" ;;
+        --runs) RUNS="$2" ;;
+      esac
+      shift 2 ;;
     --keep) KEEP=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -91,7 +109,7 @@ done
 echo
 echo "== Stop"
 stop_log="$OUT/stop.log"
-if "$FENPOD" stop-vm --vm-name "$VM_NAME" --format json >"$stop_log" 2>&1; then
+if "$FENPOD" stop-vm --project "$PROJECT" --vm-name "$VM_NAME" --format json >"$stop_log" 2>&1; then
   if grep -q '"clean_shutdown": *true' "$stop_log"; then
     echo "   Windows shut down cleanly: $(grep -o '"message": *"[^"]*"' "$stop_log" | head -n 1 | cut -d'"' -f4)"
   else
@@ -104,9 +122,9 @@ else
 fi
 
 if [ "$KEEP" -eq 0 ]; then
-  "$FENPOD" destroy-vm --vm-name "$VM_NAME" --confirm >"$OUT/destroy.log" 2>&1 || echo "   note: destroy-vm failed (see $OUT/destroy.log)"
+  "$FENPOD" destroy-vm --project "$PROJECT" --vm-name "$VM_NAME" --confirm >"$OUT/destroy.log" 2>&1 || echo "   note: destroy-vm failed (see $OUT/destroy.log)"
 else
-  echo "   VM kept: start it with: $FENPOD start-vm --vm-name $VM_NAME"
+  echo "   VM kept: start it with: $FENPOD start-vm --project $PROJECT --vm-name $VM_NAME"
 fi
 
 echo

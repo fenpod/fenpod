@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 )
 
 // HTTPClient is injectable for tests.
@@ -32,7 +34,7 @@ func DownloadResumable(url, dest string, headers map[string]string) (DownloadRes
 	if dest == "" {
 		return DownloadResult{}, fmt.Errorf("dest path required")
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+	if err := paths.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return DownloadResult{}, err
 	}
 	part := dest + ".part"

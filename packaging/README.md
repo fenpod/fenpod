@@ -60,7 +60,7 @@ Maintainer builds: `./scripts/sync-pro-overlay.sh pull && ./scripts/release-edit
 | **Root `install.sh`** | Clone, GitHub source zip/tarball, curl one-liner | `./install.sh` or `curl …/install.sh \| bash` (checkout + Go → build from source; otherwise the GitHub Release binary; Go build from a shallow clone as last resort) |
 | **GitHub Release** | Newcomers without a Go toolchain or git | Published by `.github/workflows/release.yml` on a `v*` tag: `fenpod-<os>-<arch>` ×4 + `fenpod-runtime-<version>.tar.gz` + one `SHA256SUMS`; the installer fetches and verifies the binary and runtime (`--release`) |
 | **Local release directory** | Air-gapped hosts, testing a release build | `./install.sh --from-dir dist/fenpod-host` |
-| **Homebrew (macOS, Linux)** | Binary and guest files without keeping a clone | `brew install --HEAD ./packaging/homebrew/fenpod-go.rb` |
+| **Homebrew (macOS, Linux)** | Binary and guest files without keeping a clone | local tap, then `brew install --HEAD "$USER/local/fenpod-go"` (see [Homebrew](#homebrew-macos--linuxbrew)) |
 | **`fenpod setup-host --install`** | CLI already installed | Installs missing qemu/xorriso/p7zip (brew / apt / dnf / pacman) |
 
 Canonical logic stays in **`packaging/install.sh`**; root **`install.sh`** is the public entrypoint so source archives unpack with `./install.sh` at the top level.
@@ -115,9 +115,13 @@ How the binary finds its guest assets (the "harness root"), first match wins:
 **Upgrades keep what you downloaded.** Windows ISOs, the prepared install image and the
 driver and package caches are stored in `$FENPOD_HOME/data` and linked into each runtime
 version, so installing a new version does not download or rebuild them again. The first
-upgrade from a version that kept them inside `runtime/<version>` moves them there. Saved
-installs (`$FENPOD_HOME/saved-installs`) and VMs (`$FENPOD_HOME/qemu`) were never inside
-the runtime folder and are untouched.
+upgrade from a version that kept them inside `runtime/<version>` moves them there (a file
+whose name is already taken is kept in `$FENPOD_HOME/data/.previous-<version>`; delete that
+folder once you no longer need it). To free space, empty `$FENPOD_HOME/data/*` rather than
+deleting the `data` folder itself (fenpod recreates missing folders, but older versions do not).
+Saved installs (`~/.fenpod/saved-installs`; `FENPOD_SAVED_INSTALL_DIR` overrides it) and VMs
+(`~/.fenpod/qemu`) were never inside the runtime folder and are untouched. Neither follows
+`FENPOD_HOME`: they stay under your home folder.
 
 **Before VM automation:**
 
@@ -169,10 +173,16 @@ Re-running the installer replaces the binary in place (atomic rename).
 
 ## Homebrew (macOS / Linuxbrew)
 
+Homebrew only installs formulae from a tap (a formula file given by path is refused), so put the formula in a local tap first:
+
 ```bash
 cd /path/to/fenpod
-brew install --HEAD ./packaging/homebrew/fenpod-go.rb
+brew tap-new "$USER/local"
+cp packaging/homebrew/fenpod-go.rb "$(brew --repository "$USER/local")/Formula/"
+brew install --HEAD "$USER/local/fenpod-go"
 ```
+
+To update later, copy the formula again and run `brew upgrade --fetch-HEAD "$USER/local/fenpod-go"`.
 
 The formula builds the Community binary with Go, installs the guest files it needs (templates, scripts, catalog and the Windows guest agent) next to it in `<prefix>/share/fenpod/runtime`, and pulls **qemu**, **xorriso**, and **p7zip** as dependencies. No clone is needed afterwards.
 

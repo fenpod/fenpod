@@ -6,7 +6,7 @@
 
 ### Quick start
 
-**The host CLI is a single Go binary** (`packages/fenpod`). Repo checkout: `./scripts/fenpod` (auto-builds `bin/fenpod`). Install: `./install.sh` (Go binary — built from the checkout or downloaded from GitHub Releases — plus qemu/xorriso/p7zip when missing; `--skip-host-tools` for CI) or Homebrew `packaging/homebrew/fenpod-go.rb`. No Python is required: the Python host was removed on 2026-11-17 ([python-host-deprecation.md](docs/architecture/python-host-deprecation.md)).
+**The host CLI is a single Go binary** (`packages/fenpod`). Repo checkout: `./scripts/fenpod` (auto-builds `bin/fenpod`). Install: `./install.sh` (Go binary — built from the checkout or downloaded from GitHub Releases — plus qemu/xorriso/p7zip when missing; `--skip-host-tools` for CI) or Homebrew `packaging/homebrew/fenpod-go.rb` (from a local tap, see `packaging/README.md`). No Python is required: the Python host was removed on 2026-11-17 ([python-host-deprecation.md](docs/architecture/python-host-deprecation.md)).
 
 ```bash
 ./install.sh                       # CLI + qemu/xorriso/p7zip when missing

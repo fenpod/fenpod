@@ -2,7 +2,12 @@
 
 # Homebrew formula for the fenpod host CLI.
 #
-#   brew install --HEAD ./packaging/homebrew/fenpod-go.rb
+# Homebrew only installs formulae from a tap, so put it in a local one first
+# (from the root of a fenpod checkout):
+#
+#   brew tap-new "$USER/local"
+#   cp packaging/homebrew/fenpod-go.rb "$(brew --repository "$USER/local")/Formula/"
+#   brew install --HEAD "$USER/local/fenpod-go"
 #
 # Builds the Community binary and installs, next to it, the files it needs to set
 # up a Windows guest (templates, scripts, catalog, the Windows guest agent). The
@@ -94,7 +99,8 @@ class FenpodGo < Formula
 
       Downloads and caches (Windows ISOs, the prepared install image) are kept in
         #{var}/fenpod
-      and survive `brew upgrade`. VMs and saved installs live in ~/.fenpod.
+      and survive `brew upgrade`. VMs and saved installs live in ~/.fenpod (empty the
+      folder above rather than deleting it).
     EOS
   end
 

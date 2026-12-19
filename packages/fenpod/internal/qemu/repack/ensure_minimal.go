@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/unattend"
 )
 
@@ -22,7 +23,7 @@ func EnsureMinimalRepackedInstallISO(opts Options) (*Result, error) {
 	if opts.CacheDir == "" {
 		return nil, fmt.Errorf("cache dir required")
 	}
-	if err := os.MkdirAll(opts.CacheDir, 0o755); err != nil {
+	if err := paths.MkdirAll(opts.CacheDir, 0o755); err != nil {
 		return nil, err
 	}
 

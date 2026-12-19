@@ -90,7 +90,7 @@ func EnsureAgentToken(vmDir string) (string, error) {
 		return tok, nil
 	}
 	cache := filepath.Join(vmDir, ".fenpod")
-	if err := os.MkdirAll(cache, 0o755); err != nil {
+	if err := paths.MkdirAll(cache, 0o755); err != nil {
 		return "", err
 	}
 	path := filepath.Join(cache, "agent-token.txt")
@@ -118,7 +118,7 @@ func WriteAgentToken(vmDir, token string) error {
 		return fmt.Errorf("empty agent token")
 	}
 	cache := filepath.Join(vmDir, ".fenpod")
-	if err := os.MkdirAll(cache, 0o755); err != nil {
+	if err := paths.MkdirAll(cache, 0o755); err != nil {
 		return err
 	}
 	path := filepath.Join(cache, "agent-token.txt")

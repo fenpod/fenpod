@@ -143,7 +143,7 @@ func Fetch(opts FetchOptions) (FetchResult, error) {
 		if _, err := ValidatePayload(data); err != nil {
 			return res, err
 		}
-		if err := os.MkdirAll(filepath.Dir(cache), 0o755); err != nil {
+		if err := paths.MkdirAll(filepath.Dir(cache), 0o755); err != nil {
 			return res, err
 		}
 		if err := os.WriteFile(cache, raw, 0o644); err != nil {
@@ -195,7 +195,7 @@ func Fetch(opts FetchOptions) (FetchResult, error) {
 	} else {
 		pretty = append(pretty, '\n')
 	}
-	if err := os.MkdirAll(filepath.Dir(cache), 0o755); err != nil {
+	if err := paths.MkdirAll(filepath.Dir(cache), 0o755); err != nil {
 		return res, err
 	}
 	if err := os.WriteFile(cache, pretty, 0o644); err != nil {

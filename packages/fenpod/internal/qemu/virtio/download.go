@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/fenpod/fenpod/packages/fenpod/internal/imagedl"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 )
 
 const (
@@ -111,7 +112,7 @@ func Ensure(cacheDir string, force bool) (string, error) {
 	if cacheDir == "" {
 		return "", fmt.Errorf("virtio-win cache dir required")
 	}
-	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+	if err := paths.MkdirAll(cacheDir, 0o755); err != nil {
 		return "", err
 	}
 	dest := filepath.Join(cacheDir, CacheName)
