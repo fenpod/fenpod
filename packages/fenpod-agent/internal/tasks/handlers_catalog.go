@@ -8,7 +8,12 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/paths"
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/progress"
 	"strings"
+	"time"
 )
+
+// exitPlanAlreadyRunning is the exit code of a catalog plan refused because
+// another one is running (EX_TEMPFAIL: try again later).
+const exitPlanAlreadyRunning = 75
 
 type wingetInstallPayload struct {
 	PackageID  string   `json:"package_id"`
@@ -96,6 +101,11 @@ func handleCatalogPlan(ctx *Context, payload json.RawMessage) (TaskResult, error
 	if err := decodePayload(payload, &req); err != nil {
 		return SyncFail(400, err.Error()), nil
 	}
+	release, busy := catalogPlanGuard.begin(req.RunID, time.Now())
+	if busy != "" {
+		return SyncFail(exitPlanAlreadyRunning, busy), nil
+	}
+	defer release()
 	plannedPath := filepath.Join(paths.LegacyFenpodRoot, "catalog-plan.json")
 	_ = catalog.SavePlanFile(plannedPath, req.Plan)
 	rep := reporterFromPlan(ctx.ProgressCfg, req.RunID, req.ProgressDir)

@@ -282,7 +282,7 @@ func applyGuestCatalogPlan(opts ApplyOptions, rec *timing.Recorder) ApplyResult 
 
 	timeout := opts.Timeout
 	if timeout <= 0 {
-		timeout = 3600 * time.Second
+		timeout = catalogPlanTimeout(plan)
 	}
 	progress := map[string]any{
 		"run_id":     runID,

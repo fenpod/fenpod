@@ -434,6 +434,7 @@
       "versions": {
         "latest": {
           "winget_id": "Microsoft.VisualStudio.2022.Community",
+          "timeout_seconds": 10800,
           "winget_args": [
             "--accept-package-agreements",
             "--accept-source-agreements",
@@ -454,6 +455,7 @@
       "versions": {
         "latest": {
           "winget_id": "Microsoft.VisualStudio.2022.BuildTools",
+          "timeout_seconds": 7200,
           "winget_args": [
             "--accept-package-agreements",
             "--accept-source-agreements"

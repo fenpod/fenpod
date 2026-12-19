@@ -290,6 +290,11 @@ func installHostInterruptGuard() {
 		// Close a visible browser opened by `image download --interactive` (no orphan Chrome/profile).
 		imagedl.CloseInteractiveBrowsers()
 		scratch.BlockDurableRecording(sig.String())
+		// Stop what the guest is doing for this command (an install in progress):
+		// otherwise it runs on unwatched and the next attempt collides with it.
+		if n := agent.CancelInFlightJobs(5 * time.Second); n > 0 {
+			fmt.Fprintln(os.Stderr, "\nInterrupted: the running install in the VM was stopped.")
+		}
 		os.Exit(130)
 	}()
 }
@@ -1985,6 +1990,12 @@ func cmdTrustVerify(args []string) error {
 	if err != nil {
 		return err
 	}
+	// The signature file normally sits beside the catalog: use it without being told.
+	if sidecarPath == "" {
+		if st, err := os.Stat(catalogPath + ".sig"); err == nil && !st.IsDir() {
+			sidecarPath = catalogPath + ".sig"
+		}
+	}
 	var sidecar map[string]any
 	if sidecarPath != "" {
 		sb, err := os.ReadFile(sidecarPath)
@@ -2003,8 +2014,18 @@ func cmdTrustVerify(args []string) error {
 	if err != nil {
 		return err
 	}
+	out := map[string]any{"ok": true, "implementation": "go", "key_id": matched, "signed": matched != ""}
+	if sidecarPath != "" {
+		out["sidecar"] = sidecarPath
+	}
+	if matched != "" {
+		out["message"] = "the signature by " + matched + " matches this file"
+	} else {
+		// Not an error unless asked for, but never to be mistaken for a pass.
+		out["message"] = "no signature found: nothing was verified (--require-signature makes that an error)"
+	}
 	enc := json.NewEncoder(os.Stdout)
-	return enc.Encode(map[string]any{"ok": true, "implementation": "go", "key_id": matched})
+	return enc.Encode(out)
 }
 
 func cmdTrustKey(args []string) error {

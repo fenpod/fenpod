@@ -106,6 +106,7 @@ host_matrix_steps() {
   bash -n install.sh
   bash -n packaging/install.sh
   ./packaging/install.sh --help >/dev/null
+  ./scripts/test-install-upgrade.sh
   test -f packaging/homebrew/fenpod-go.rb
 }
 job_host_matrix() { host_matrix_steps; }

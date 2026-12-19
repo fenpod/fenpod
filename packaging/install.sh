@@ -271,6 +271,47 @@ verify_checksum() {
 FENPOD_HOME_DIR="${FENPOD_HOME:-${HOME}/.fenpod}"
 RUNTIME_INSTALLED=""
 
+# What Fenpod downloads and builds at run time (Windows ISOs, the prepared install
+# image, driver and package caches) is written under the runtime directory. That
+# directory is per version, so without this an upgrade would download everything
+# again and leave the old copies behind. Keep the data in $FENPOD_HOME/data and
+# link it into each runtime version instead.
+#
+#   persist_runtime_data RUNTIME_VERSION_DIR [fresh]
+#
+# Existing folders are moved (never overwritten); what cannot be moved because
+# the name is already taken stays behind in "<folder>.previous". With "fresh"
+# (a bundle that was just unpacked: only its own files) such leftovers are dropped.
+persist_runtime_data() {
+  local dir="$1" fresh="${2:-}" data="${FENPOD_HOME_DIR}/data"
+  local pair rel name link target entry
+  [[ -d "${dir}" ]] || return 0
+  for pair in "packages/windows-vm/iso-drop:iso-drop" "packages/windows-vm/cache:windows-vm-cache" ".cache:host-cache"; do
+    rel="${pair%%:*}"
+    name="${pair##*:}"
+    link="${dir}/${rel}"
+    target="${data}/${name}"
+    [[ -L "${link}" ]] && continue
+    mkdir -p "${target}" "$(dirname "${link}")"
+    if [[ -d "${link}" ]]; then
+      for entry in "${link}"/* "${link}"/.[!.]* "${link}"/..?*; do
+        [[ -e "${entry}" || -L "${entry}" ]] || continue
+        [[ -e "${target}/$(basename "${entry}")" ]] && continue
+        mv "${entry}" "${target}/"
+      done
+      if ! rmdir "${link}" 2>/dev/null; then
+        if [[ -n "${fresh}" ]]; then
+          rm -rf "${link}"
+        else
+          rm -rf "${link}.previous"
+          mv "${link}" "${link}.previous"
+        fi
+      fi
+    fi
+    ln -s "${target}" "${link}"
+  done
+}
+
 # Extract a fenpod-runtime-<version>.tar.gz to $FENPOD_HOME/runtime/<version> and point
 # $FENPOD_HOME/runtime/current at it (the binary's harness-root fallback).
 install_runtime_bundle() {
@@ -293,14 +334,23 @@ install_runtime_bundle() {
     ui_err "Runtime bundle is missing packages/windows-vm/image-manifest.json"
     exit 1
   fi
+  # Rescue downloads and caches of every installed version first: a version from
+  # before this change kept them inside its own folder.
+  local other
+  for other in "${rt_root}"/*/; do
+    [[ -d "${other}" && ! -L "${other%/}" ]] || continue
+    persist_runtime_data "${other%/}"
+  done
   rm -rf "${dest}"
   mv "${stage}/fenpod-runtime-${version}" "${dest}"
   rm -rf "${stage}"
+  persist_runtime_data "${dest}" fresh
   ln -sfn "${version}" "${rt_root}/current.tmp"
   mv -Tf "${rt_root}/current.tmp" "${rt_root}/current" 2>/dev/null \
     || { rm -f "${rt_root}/current"; mv "${rt_root}/current.tmp" "${rt_root}/current"; }
   RUNTIME_INSTALLED="${dest}"
   ui_ok "Runtime ${version} -> ${rt_root}/current"
+  ui_kv "Downloads and caches" "${FENPOD_HOME_DIR}/data (kept across upgrades)"
 }
 
 # Download the Community release (binary + runtime bundle). Returns 1 when no asset is available.

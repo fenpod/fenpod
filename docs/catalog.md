@@ -409,7 +409,22 @@ Official catalogs are signed with **Ed25519**. The CLI verifies the `.sig` sidec
 fenpod trust key add corp-it-2026 '<base64-public-key>'
 ```
 
-Strict mode (reject unsigned catalogs):
+What is checked, and when:
+
+| File | Rule |
+|---|---|
+| Fenpod's published catalog and image manifest (`fenpod.com`) | Must be signed by a trusted key. If the signature is missing or does not match, the file is not used and nothing on disk changes; Fenpod carries on with the catalog that came with your version and says so. |
+| A catalog from another address or source (`FENPOD_CATALOG_URL`, `catalog source add`) | A signature that is there must verify. An unsigned file is accepted and reported as not signed, unless the source has `require_signature` or strict mode is on. |
+
+`fenpod update` writes a file only after these checks passed. To check a file yourself:
+
+```bash
+fenpod trust verify fenpod-catalog.json     # uses fenpod-catalog.json.sig beside it
+```
+
+The answer has `"signed": true` and the key id when a signature matched. `"signed": false` means there was no signature and nothing was verified; add `--require-signature` to make that an error.
+
+Strict mode (reject every unsigned catalog):
 
 ```bash
 export FENPOD_REQUIRE_SIGNED_CATALOG=1

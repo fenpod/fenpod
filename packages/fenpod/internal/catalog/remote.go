@@ -181,7 +181,9 @@ func Fetch(opts FetchOptions) (FetchResult, error) {
 	if err != nil {
 		return res, fmt.Errorf("trusted keys: %w", err)
 	}
-	keyID, err := trust.VerifyCatalogBytes(raw, sidecar, store, opts.RequireSig)
+	// Fenpod's own published catalog must be signed; one from another address
+	// may be unsigned unless the caller or the environment requires a signature.
+	keyID, err := trust.VerifyCatalogBytes(raw, sidecar, store, opts.RequireSig || url == DefaultRemoteURL)
 	if err != nil {
 		return res, fmt.Errorf("catalog signature: %w", err)
 	}

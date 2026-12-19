@@ -539,6 +539,16 @@ func PostHandoffBootstrapCooldown() time.Duration {
 	return time.Duration(envInt("POST_HANDOFF_BOOTSTRAP_COOLDOWN_SEC", 180, 60)) * time.Second
 }
 
+// CatalogPlanTimeoutSec is the host's time limit for a whole catalog plan when set
+// (FENPOD_CATALOG_PLAN_TIMEOUT_SEC, at least 60); 0 means: work it out from the
+// plan's own step limits.
+func CatalogPlanTimeoutSec() int {
+	if Get("CATALOG_PLAN_TIMEOUT_SEC") == "" {
+		return 0
+	}
+	return envInt("CATALOG_PLAN_TIMEOUT_SEC", 0, 60)
+}
+
 // CatalogRebootPasses is how many times catalog-plan may exit 301 before failing.
 func CatalogRebootPasses() int {
 	return envInt("CATALOG_REBOOT_PASSES", 2, 1)

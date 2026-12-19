@@ -495,12 +495,12 @@ func (r *runner) tokenChecks(stamp string, writeEvidence func(name, text string)
 
 	fetchText, fetchCode := r.req("POST", "/v1/tasks/artifact.fetch", strp(mustJSON(map[string]any{
 		"payload": map[string]any{
-			"url":  "http://10.0.2.2:18765/health",
+			"url":  artifact.ArtifactHTTPBaseURL() + "/health",
 			"dest": `C:\ProgramData\FenpodAgent\gate\artifact-health-` + stamp + ".txt",
 		},
 	})))
 	if fetchCode == 200 && strings.Contains(compactLower(fetchText), `"ok":true`) {
-		r.record("G7", "pass", "artifact.fetch from 10.0.2.2:18765 ok")
+		r.record("G7", "pass", "artifact.fetch from "+artifact.ArtifactHTTPBaseURL()+" ok")
 	} else {
 		r.record("G7", "fail", fmt.Sprintf("artifact.fetch -> %d %s", fetchCode, headRunes(fetchText, 160)))
 	}
@@ -626,7 +626,7 @@ func (r *runner) checkG8() {
 func (r *runner) checkG14() {
 	badFetch, badCode := r.req("POST", "/v1/tasks/artifact.fetch", strp(mustJSON(map[string]any{
 		"payload": map[string]any{
-			"url":  "http://10.0.2.2:18765/harness/fenpod-gate-missing.bin",
+			"url":  artifact.ArtifactHTTPBaseURL() + "/harness/fenpod-gate-missing.bin",
 			"dest": `C:\ProgramData\FenpodAgent\gate\missing.bin`,
 		},
 	})))

@@ -253,7 +253,7 @@ The **Fenpod catalog** (`fenpod-catalog.json`) lists friendly names you can put 
 | `install:` | `bundle:dev-desktop` | Expands to multiple catalog entries |
 
 **Published URL:** `https://fenpod.com/fenpod-catalog.json`  
-**Signature:** `https://fenpod.com/fenpod-catalog.json.sig` (Ed25519, key `winbox-official-2026`) — verified on `fenpod update` when present.  
+**Signature:** `https://fenpod.com/fenpod-catalog.json.sig` (Ed25519, key `winbox-official-2026`) — required and verified: `fenpod update` keeps what you have when it does not match.  
 **Project overlays:** `catalog.merge: [./my-catalog.json]` in your state file, or APT-style **`fenpod catalog source add`** — see **[Fenpod catalog](https://fenpod.com/catalog)**.
 
 ```bash

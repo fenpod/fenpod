@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/trust"
@@ -125,6 +126,10 @@ func DefaultOfficialSource() Source {
 		Enabled:  true,
 		Priority: 0,
 		Comment:  "Default Fenpod catalog (GitHub Pages)",
+		// What this catalog says gets downloaded and run in the VM: it is only
+		// used when its signature verifies. Without one, the catalog that came
+		// with this Fenpod version is used instead.
+		RequireSignature: true,
 	}
 }
 
@@ -615,6 +620,8 @@ func LoadMergedCatalog(opts LoadMergedOptions) (map[string]any, error) {
 	})
 	if srcErr == nil {
 		merged = fromSources
+	} else {
+		warnSourcesUnusable(srcErr)
 	}
 
 	for _, ep := range opts.ExtraPaths {
@@ -657,6 +664,21 @@ func LoadMergedCatalog(opts LoadMergedOptions) (map[string]any, error) {
 		)
 	}
 	return merged, nil
+}
+
+var warnSourcesOnce sync.Once
+
+// warnSourcesUnusable says once per run that a catalog source was left out
+// because its signature did not verify. Other failures (no network, no cache)
+// stay quiet: the local catalog is the normal fallback then.
+func warnSourcesUnusable(err error) {
+	msg := err.Error()
+	if !strings.Contains(msg, "signature") && !strings.Contains(msg, "signed catalog required") && !strings.Contains(msg, "manifest_sha256") {
+		return
+	}
+	warnSourcesOnce.Do(func() {
+		fmt.Fprintf(os.Stderr, "warning: a catalog source was not used because its signature did not verify (%s); using the catalog that came with this Fenpod version\n", msg)
+	})
 }
 
 // FormatSourcesListText renders a human-readable sources listing.

@@ -111,6 +111,13 @@ How the binary finds its guest assets (the "harness root"), first match wins:
 2. a checkout found by walking up from the current directory (`packages/windows-vm/image-manifest.json`);
 3. the installed runtime at `$FENPOD_HOME/runtime/current`.
 
+**Upgrades keep what you downloaded.** Windows ISOs, the prepared install image and the
+driver and package caches are stored in `$FENPOD_HOME/data` and linked into each runtime
+version, so installing a new version does not download or rebuild them again. The first
+upgrade from a version that kept them inside `runtime/<version>` moves them there. Saved
+installs (`$FENPOD_HOME/saved-installs`) and VMs (`$FENPOD_HOME/qemu`) were never inside
+the runtime folder and are untouched.
+
 **Before VM automation:**
 
 1. Host tools are installed by default with **`./install.sh`**. If you used **`--skip-host-tools`**, run **`fenpod setup-host --install`**.
