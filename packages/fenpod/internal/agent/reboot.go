@@ -71,6 +71,7 @@ func (c Client) WaitReadyAfterRebootStable(opts WaitReadyAfterRebootOptions) (bo
 	signalMode := false
 	for time.Now().Before(deadline) {
 		pause := poll
+		infoMissing := false
 		ok, detail := c.ReadyDetail(minDur(poll, 15*time.Second))
 		if !ok {
 			pause = fastPoll
@@ -94,7 +95,13 @@ func (c Client) WaitReadyAfterRebootStable(opts WaitReadyAfterRebootOptions) (bo
 			// Bound Info tightly: a hung /v1/info (CBS.log lock during WU) must not
 			// burn the whole poll budget as fake uptime=0.
 			info := c.Info(minDur(poll, 3*time.Second))
-			if info == nil {
+			if info == nil && signalMode {
+				// The guest reports activity signals, so only a positive signal check
+				// counts. A missing /v1/info (often servicing holding CBS.log) is no
+				// evidence of readiness: keep the count and wait the normal interval.
+				infoMissing = true
+				last = "agent ready but /v1/info unavailable — waiting for guest activity signals"
+			} else if info == nil {
 				// /v1/info can hang or fail while /v1/ready still works. Fall back to
 				// ready stability so we do not treat a missing info as eternal uptime=0.
 				consecutive++
@@ -168,7 +175,7 @@ func (c Client) WaitReadyAfterRebootStable(opts WaitReadyAfterRebootOptions) (bo
 			opts.OnTick(time.Since(started).Round(time.Second), last)
 			lastProgress = time.Now()
 		}
-		if signalMode {
+		if signalMode && !infoMissing {
 			pause = fastPoll
 		}
 		sleep(pause)

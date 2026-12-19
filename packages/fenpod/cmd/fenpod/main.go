@@ -292,8 +292,8 @@ func installHostInterruptGuard() {
 		scratch.BlockDurableRecording(sig.String())
 		// Stop what the guest is doing for this command (an install in progress):
 		// otherwise it runs on unwatched and the next attempt collides with it.
-		if n := agent.CancelInFlightJobs(5 * time.Second); n > 0 {
-			fmt.Fprintln(os.Stderr, "\nInterrupted: the running install in the VM was stopped.")
+		if msg := agent.InterruptCancelMessage(agent.CancelInFlightJobs(5 * time.Second)); msg != "" {
+			fmt.Fprintln(os.Stderr, "\n"+msg)
 		}
 		os.Exit(130)
 	}()

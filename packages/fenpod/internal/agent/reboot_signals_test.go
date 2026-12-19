@@ -287,3 +287,42 @@ func TestWaitReadyAfterRebootHoldsWhileServicingWorksAtBoot(t *testing.T) {
 		t.Fatalf("returned after %d polls, before servicing stopped", polls)
 	}
 }
+
+// In signal mode a missing /v1/info must not count toward ready stability: the
+// guest said "not ready" once, then /v1/info stopped answering (servicing).
+func TestWaitReadyAfterRebootSignalModeIgnoresMissingInfo(t *testing.T) {
+	var hits atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/v1/ready"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"ready": true})
+		case strings.HasSuffix(r.URL.Path, "/v1/info"):
+			if hits.Add(1) > 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ready": true, "uptimeSeconds": 5, "osUptimeSeconds": 90,
+				"quiescence": map[string]any{
+					"activityBased": true, "windowsSetupComplete": true, "interactiveDesktop": true,
+					"workQuietForSeconds": 0, "servicingIdleSeconds": -1,
+					"busy": []any{"windows servicing (TiWorker) (tiworker.exe)"},
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	c := Client{BaseURL: ts.URL, Token: "tok"}
+	ok, detail := c.WaitReadyAfterRebootStable(WaitReadyAfterRebootOptions{
+		Timeout: 300 * time.Millisecond, Poll: 10 * time.Millisecond, StablePolls: 2,
+		MinUptime: 120 * time.Second, Sleep: time.Sleep,
+	})
+	if ok {
+		t.Fatal("must not be ready without a positive signal check")
+	}
+	if !strings.Contains(detail, "/v1/info unavailable") {
+		t.Fatalf("detail %q", detail)
+	}
+}

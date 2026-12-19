@@ -491,9 +491,10 @@ func trackJob(c Client, jobID string) (done func()) {
 }
 
 // CancelInFlightJobs asks the guest to stop every job this process is waiting
-// for and returns how many it asked about. For use when the command is
-// interrupted: without it the guest carries on installing with nobody watching.
-func CancelInFlightJobs(timeout time.Duration) int {
+// for. It returns how many cancel requests the guest accepted and how many
+// failed. For use when the command is interrupted: without it the guest carries
+// on installing with nobody watching.
+func CancelInFlightJobs(timeout time.Duration) (stopped, failed int) {
 	inFlight.mu.Lock()
 	jobs := make(map[string]Client, len(inFlight.jobs))
 	for id, c := range inFlight.jobs {
@@ -501,9 +502,28 @@ func CancelInFlightJobs(timeout time.Duration) int {
 	}
 	inFlight.mu.Unlock()
 	for id, c := range jobs {
-		_ = c.CancelJob(id, timeout)
+		if err := c.CancelJob(id, timeout); err != nil {
+			failed++
+		} else {
+			stopped++
+		}
 	}
-	return len(jobs)
+	return stopped, failed
+}
+
+// InterruptCancelMessage words the outcome of CancelInFlightJobs for the user.
+// It is empty when there was nothing to stop.
+func InterruptCancelMessage(stopped, failed int) string {
+	switch {
+	case stopped == 0 && failed == 0:
+		return ""
+	case failed == 0:
+		return "Interrupted: the running install in the VM was stopped."
+	case stopped == 0:
+		return "Interrupted: the running install in the VM could not be stopped and may still be running in the VM."
+	default:
+		return fmt.Sprintf("Interrupted: %d of %d running installs in the VM could not be stopped and may still be running in the VM.", failed, stopped+failed)
+	}
 }
 
 // RunTaskOptions configures PostTask + WaitJob for a structured agent task.
