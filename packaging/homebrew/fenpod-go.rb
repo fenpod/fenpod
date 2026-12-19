@@ -72,9 +72,16 @@ class FenpodGo < Formula
     end
   end
 
-  def post_install
-    # The links above must lead somewhere: fenpod creates files below them.
-    DATA_DIRS.each_value { |name| (var/"fenpod"/name).mkpath }
+  # The links above must lead somewhere: fenpod creates files below them.
+  # Current Homebrew wants the declarative form; older ones only know the method.
+  if respond_to?(:post_install_steps)
+    post_install_steps do
+      DATA_DIRS.each_value { |name| mkdir_p "fenpod/#{name}", base: :var }
+    end
+  else
+    def post_install
+      DATA_DIRS.each_value { |name| (var/"fenpod"/name).mkpath }
+    end
   end
 
   def caveats
