@@ -12,6 +12,8 @@ Host CLI 0.1.2, guest agent 0.1.3.
 - VM size follows the project's resource profile (`runtime.resource_profile`), within what the host has.
 - `project up` ends with "Where the time went", one line per phase.
 - A software install no longer starts Windows servicing by itself: the check for winget looks for the program on disk first.
+- WebView2 is not installed again on Windows 11, where it is already present but hidden from winget (about 80 seconds). Packages can declare how to recognise an existing install with `installed_when`.
+- `project up` no longer ends with a fixed 6-second wait: it waits until the guest has read the final status, or not at all when nothing in the guest reads it. "Where the time went" now adds up to the whole run.
 - The time limit of a software install follows its packages (it was one hour for everything); Visual Studio gets its own.
 - A release install keeps downloaded Windows ISOs, the prepared install image and the caches when Fenpod is upgraded (`~/.fenpod/data`). They used to sit inside the versioned runtime folder and were downloaded and built again.
 - `scripts/speed-check.sh` measures a build and a rebuild on your own computer.
@@ -27,6 +29,9 @@ Host CLI 0.1.2, guest agent 0.1.3.
 - A VM no longer goes to sleep during a long install.
 - An Intel Mac gets a plain message naming the supported computers; the installer picks the right build under Rosetta.
 - Large downloads show progress.
+- winget works on a Windows without the Visual C++ runtime. A project whose first package came from winget failed with exit 0xC0000135 unless `vc-redist-x64` was listed before it.
+- A winget id that does not exist is an error. It was reported as "already present", so a misspelled package looked installed.
+- The check for "already installed" works on the first winget call of a new Windows (it failed on the unaccepted source agreements).
 - Stopping `fenpod` (Ctrl-C) or a host time limit stops the install running in the VM instead of leaving it behind.
 - A second software install is refused while one runs in the same VM.
 - A saved install with software is found again on rebuild (its key changed after the files were copied to the guest).

@@ -140,6 +140,32 @@ Provider reference (not merged at runtime): [`examples/catalog/providers.referen
 }
 ```
 
+### Already installed? (`installed_when`)
+
+Each provider asks its package manager whether a package is installed and skips it when it is. Some software is on the computer without the package manager knowing: Windows 11 ships the WebView2 runtime hidden from the installed-programs list, so winget reports it missing and installs it again (over a minute). A version can say how to recognise it:
+
+```json
+"versions": {
+  "latest": {
+    "winget_id": "Microsoft.EdgeWebView2Runtime",
+    "installed_when": {
+      "registry_value": {
+        "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+        "name": "pv",
+        "not_in": ["", "0.0.0.0"]
+      }
+    }
+  }
+}
+```
+
+| Condition | Holds when |
+|---|---|
+| `registry_value` (`key`, `name`, optional `not_in`) | the value exists and is not one of `not_in` (default: not empty). Keys start with `HKLM`, `HKCU` or `HKCR`. |
+| `file` | the file exists; `%ProgramFiles%` and other `%NAME%` parts come from the guest's environment. |
+
+Every condition given must hold. The step is then logged as `already installed (...) - skip`, before the provider is started; a `post_script` still runs. A package without `installed_when` behaves as before.
+
 ### Workspace state (`state/target.yaml`)
 
 **Cross-platform Windows app testing** (public catalog only):

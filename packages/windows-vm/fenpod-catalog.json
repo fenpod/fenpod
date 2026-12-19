@@ -129,7 +129,17 @@
           "winget_args": [
             "--accept-package-agreements",
             "--accept-source-agreements"
-          ]
+          ],
+          "installed_when": {
+            "registry_value": {
+              "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+              "name": "pv",
+              "not_in": [
+                "",
+                "0.0.0.0"
+              ]
+            }
+          }
         }
       },
       "default_version": "latest",

@@ -61,7 +61,28 @@ func resolveWingetCommand() string {
 		return resolvedWinget
 	}
 	resolvedWinget = lookupWingetCommand()
+	ensureWingetRuntimeOnPath(resolvedWinget)
 	return resolvedWinget
+}
+
+// ensureWingetRuntimeOnPath lets a winget.exe started by its path find the
+// Visual C++ runtime it needs (see winget_runtime.go). The agent's PATH is
+// extended once, at its end; winget and nothing else needs the folder, and
+// everything started later inherits it.
+func ensureWingetRuntimeOnPath(wingetExe string) {
+	arch := wingetPackageArch(wingetExe)
+	if arch == "" {
+		return
+	}
+	windowsApps := filepath.Join(os.Getenv("ProgramFiles"), "WindowsApps")
+	folders, _ := filepath.Glob(filepath.Join(windowsApps, wingetRuntimePackage+"_*"))
+	dir := wingetRuntimeDir(arch, folders)
+	if dir == "" {
+		return
+	}
+	if path, changed := pathWithDir(os.Getenv("PATH"), dir); changed {
+		_ = os.Setenv("PATH", path)
+	}
 }
 
 func lookupWingetCommand() string {

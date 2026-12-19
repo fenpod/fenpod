@@ -49,7 +49,10 @@ func wingetInstall(ctx context.Context, install InstallSpec, log func(string), p
 		return StepResult{}, fmt.Errorf("winget.exe not found after App Installer bootstrap — %s", hint)
 	}
 
-	listOut, _ := exec.CommandContext(ctx, wingetExe, "list", "--id", pkg, "-e", "--disable-interactivity").CombinedOutput()
+	// Without accepting the source agreements the very first winget call on a
+	// new Windows answers with the agreement text, and nothing counts as installed.
+	listOut, _ := exec.CommandContext(ctx, wingetExe, "list", "--id", pkg, "-e",
+		"--disable-interactivity", "--accept-source-agreements").CombinedOutput()
 	if strings.Contains(string(listOut), pkg) {
 		log("winget: " + pkg + " already installed - skip")
 		progress("skipped", pkg+" already installed")
@@ -82,6 +85,13 @@ func wingetInstall(ctx context.Context, install InstallSpec, log func(string), p
 				log("WARN: msstore trust workaround failed: " + trustErr.Error())
 			}
 		}
+	}
+	if uint32(code) == WingetNoPackageFound {
+		return StepResult{}, fmt.Errorf("winget has no package with the id %s (exit 0x%x): check the winget_id of this package; nothing was installed", pkg, WingetNoPackageFound)
+	}
+	if uint32(code) == ExitNeededFileNotFound {
+		return StepResult{}, fmt.Errorf("winget could not start for %s: Windows did not find a file it needs (exit 0x%x). "+
+			"Its Visual C++ runtime is missing: put vc-redist-x64 before the first winget package", pkg, ExitNeededFileNotFound)
 	}
 	if !IsSuccess(code) {
 		if IsWingetBenignExit(code) || (pkg == "Microsoft.AppInstaller" && appInstallerPresent()) {
