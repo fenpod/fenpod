@@ -183,7 +183,7 @@ func run(opts Options) Result {
 		createSpec.InstallISORepacked = false // PrepareForCreate will repack when needed
 	}
 	if !opts.SkipCreate {
-		size, why, sizeErr := qemu.ResolveSizing(qemu.HostSizingInputs(resourceProfile(proj)))
+		size, why, sizeErr := ResolveVMSize(proj)
 		if sizeErr != nil {
 			res.OK = false
 			res.Status = "vm_size_error"
@@ -420,6 +420,15 @@ func softwareFingerprint(proj *project.Project, planPath string) string {
 
 // resourceProfile reads runtime.resource_profile from the project's state file
 // ("" when there is no project, no state file or no profile).
+// ResolveVMSize returns the processors and memory a project's VM gets: the
+// project's runtime.resource_profile reduced to this host, or the default size,
+// with FENPOD_VM_CPUS / FENPOD_VM_MEMORY_MB taken as given. Every command that
+// creates a VM uses it, so the same project gets the same VM whichever way it is
+// built.
+func ResolveVMSize(proj *project.Project) (qemu.Sizing, string, error) {
+	return qemu.ResolveSizing(qemu.HostSizingInputs(resourceProfile(proj)))
+}
+
 func resourceProfile(proj *project.Project) string {
 	if proj == nil {
 		return ""

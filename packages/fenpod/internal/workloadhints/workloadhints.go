@@ -1,6 +1,6 @@
-// Package workloadhints holds per-package apply hints that workload packs register
-// at init time (for example the Pro overlay). Community code consults it instead of
-// hard-coding workload-specific package IDs.
+// Package workloadhints holds per-package apply hints. A project declares them in
+// the "hints" section of its catalog merge file (see Section); the apply step
+// consults them instead of hard-coding any project's package IDs.
 package workloadhints
 
 import (
@@ -86,7 +86,18 @@ func LiveLogTails(id string) []string {
 func RegisterDiagnosticLogs(names ...string) {
 	mu.Lock()
 	defer mu.Unlock()
-	diagnosticLogs = append(diagnosticLogs, names...)
+	for _, name := range names {
+		known := false
+		for _, have := range diagnosticLogs {
+			if have == name {
+				known = true
+				break
+			}
+		}
+		if !known && strings.TrimSpace(name) != "" {
+			diagnosticLogs = append(diagnosticLogs, name)
+		}
+	}
 }
 
 // DiagnosticLogs returns the registered extra log file names.

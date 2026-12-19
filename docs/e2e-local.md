@@ -142,6 +142,21 @@ FENPOD_E2E_ALLOW_DESTROY=1 ./scripts/e2e-qemu-local.sh --from-scratch   # projec
 ./scripts/e2e-qemu-local.sh --apply-guest    # also probes the REST forward on :34228 (Sumex example workload, Fenpod Pro)
 ```
 
+### Check a host end to end, with timings
+
+`scripts/speed-check.sh` builds a project's VM from scratch twice, installs its
+software each time, stops the VM, and prints how long each phase took. It is the
+quickest way to confirm a host (macOS on Apple Silicon, Linux on x64 or ARM64)
+runs the whole flow, and to compare a first build with a rebuild.
+
+```bash
+./scripts/speed-check.sh --windows-iso ~/Downloads/Win11_ARM64.iso      # projects/dev-minimal
+FENPOD=./bin/fenpod ./scripts/speed-check.sh --windows-iso … --runs 1   # one build, a locally built binary
+```
+
+It destroys and rebuilds the VM named by `--vm-name` (default `fenpod-speed-check`),
+and exits non-zero when a build fails or Windows does not shut down cleanly.
+
 ## Tier 1 — CI-equivalent (no VM)
 
 `scripts/ci-local.sh` runs the Linux jobs of `.github/workflows/ci.yml` and the scheduled

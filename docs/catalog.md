@@ -224,6 +224,34 @@ Teams add packages and bundles beside the public catalog (merged by priority). E
 }
 ```
 
+#### Hints for your own packages
+
+A merge file may carry a `hints` section that tells the apply step things a catalog
+entry does not say. All keys are optional; hints of the projects you depend on apply too.
+
+```json
+{
+  "packages": { "...": {} },
+  "hints": {
+    "always_run": ["my-deploy", "my-smoke-test"],
+    "overlap_safe_with_visual_studio": ["my-git"],
+    "visual_studio_packages": ["my-visual-studio"],
+    "live_log_tails": {"my-deploy": ["C:\\ProgramData\\fenpod\\logs\\my-deploy.log"]},
+    "diagnostic_logs": ["my-deploy.log"],
+    "repo_zip_hints": {"my-repo.zip": "run scripts/package-repo.sh first"}
+  }
+}
+```
+
+| Key | Effect |
+|---|---|
+| `always_run` | These packages run on every apply, even when an earlier run finished them (deploys, smoke tests). |
+| `overlap_safe_with_visual_studio` | These may install while Visual Studio is installing. |
+| `visual_studio_packages` | Package ids of yours that install Visual Studio (they get its long time limit). |
+| `live_log_tails` | Guest log files to show while the named package runs. |
+| `diagnostic_logs` | Extra log file names (in the Fenpod log folder of the guest) for `fenpod guest-logs --all`. |
+| `repo_zip_hints` | What to tell the user when a repository archive the plan needs is missing on the host. |
+
 ### Guest URL catalog (in-guest downloads)
 
 For licensed or dynamic URLs, declare a manifest validated against `guest-url-catalog-v1.schema.json`:

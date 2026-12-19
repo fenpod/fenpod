@@ -174,9 +174,9 @@ func Upgrade(opts Options) Result {
 			res.OK = true
 			ok, detail := client.ReadyDetail(minDur(poll, 5*time.Second))
 			if ok {
-				if !res.SawDown {
-					res.Detail = "guest agent already matches staged binary"
-				}
+				// The binary differed when it was staged: it was replaced, even when
+				// the restart was too quick for a health poll to see the agent down.
+				res.Detail = "guest agent upgraded: it now runs the host's binary"
 			} else if detail != "" {
 				res.Detail = "guest agent binary matches (ready deferred: " + detail + ")"
 			} else {
@@ -219,7 +219,7 @@ func Upgrade(opts Options) Result {
 		res.GuestSHA256 = guestSHA
 		if guestSHA == hostSHA {
 			res.OK = true
-			res.Detail = "guest agent already matches host binary"
+			res.Detail = "guest agent upgraded: it now runs the host's binary"
 			return res
 		}
 	}

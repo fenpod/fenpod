@@ -11,6 +11,7 @@ import (
 
 	"github.com/fenpod/fenpod/packages/fenpod/internal/env"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/workloadhints"
 )
 
 const ConfigFile = "fenpod.toml"
@@ -249,6 +250,9 @@ func Load(workspaceRoot, tomlPath string) (Project, error) {
 	mergePaths, err := resolveCatalogMergePaths(workspaceAbs, tpath, ownMerge, deps)
 	if err != nil {
 		return Project{}, err
+	}
+	if err := workloadhints.LoadCatalogMergeFiles(mergePaths); err != nil {
+		return Project{}, failf("%s", err.Error())
 	}
 	natForwards, includeStandard, err := parseNetworkForwards(networkTbl)
 	if err != nil {

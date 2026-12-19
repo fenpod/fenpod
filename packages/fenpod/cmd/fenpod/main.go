@@ -1088,6 +1088,36 @@ func cmdCatalogShow(args []string) error {
 			})
 		}
 	}
+	// Bundles: by id, or as search prints them ("bundle:<id>").
+	bundleKey := catalog.NormalizeKey(strings.TrimPrefix(strings.TrimSpace(name), "bundle:"))
+	if rows, ok := index["bundles"].([]any); ok {
+		for _, raw := range rows {
+			row, ok := raw.(map[string]any)
+			if !ok || catalog.NormalizeKey(fmt.Sprint(row["id"])) != bundleKey {
+				continue
+			}
+			if format == "text" {
+				fmt.Printf("bundle: %s\n", row["id"])
+				if d := fmt.Sprint(row["description"]); d != "" && d != "<nil>" {
+					fmt.Printf("  %s\n", d)
+				}
+				if expands, ok := row["expands_to"].([]any); ok && len(expands) > 0 {
+					parts := make([]string, 0, len(expands))
+					for _, e := range expands {
+						parts = append(parts, fmt.Sprint(e))
+					}
+					fmt.Printf("  installs: %s\n", strings.Join(parts, ", "))
+				}
+				fmt.Printf("  install: %v\n", row["install_spec"])
+				return nil
+			}
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(map[string]any{
+				"ok": true, "implementation": "go", "kind": "bundles", "entry": row,
+			})
+		}
+	}
 	return fmt.Errorf("not in catalog: %q (try: fenpod catalog list / fenpod search)", name)
 }
 
@@ -2884,9 +2914,9 @@ func cmdCreateVM(args []string) error {
 		VMHostname: env.DefaultVMHostname(),
 		ImageIndex: unattend.DefaultImageIndex,
 		DiskGB:     64,
-		MemoryMB:   4096,
-		CPUs:       4,
 	}
+	// Processors and memory: --cpus / --memory-mb when given, else the project's
+	// resource profile reduced to this host (as project up does).
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -3049,9 +3079,26 @@ func cmdCreateVM(args []string) error {
 	if !vmNameExplicit {
 		spec.VMName = project.ResolveVMName("", projectDir)
 	}
+	var sizeProject *project.Project
 	if projectDir != "" {
 		if loaded, err := project.LoadForCLI(projectDir); err == nil {
 			spec.NATRules = project.ResolveNATRules(loaded)
+			sizeProject = &loaded
+		}
+	}
+	if spec.CPUs == 0 || spec.MemoryMB == 0 {
+		size, why, err := projectup.ResolveVMSize(sizeProject)
+		if err != nil {
+			return err
+		}
+		if spec.CPUs == 0 {
+			spec.CPUs = size.CPUs
+		}
+		if spec.MemoryMB == 0 {
+			spec.MemoryMB = size.MemoryMB
+		}
+		if !dryRun {
+			fmt.Fprintf(os.Stderr, "VM size: %d processors, %d MB memory (%s)\n", spec.CPUs, spec.MemoryMB, why)
 		}
 	}
 	if root, err := paths.ResolveHarnessRoot(""); err == nil {
@@ -6324,9 +6371,21 @@ func cmdAutomate(args []string) error {
 		DiskGB:             diskGB,
 		RepoRoot:           harness,
 	}
+	var sizeProject *project.Project
 	if projectDir != "" {
 		if loaded, err := project.LoadForCLI(projectDir); err == nil {
 			createSpec.NATRules = project.ResolveNATRules(loaded)
+			sizeProject = &loaded
+		}
+	}
+	if !skipCreate {
+		size, why, err := projectup.ResolveVMSize(sizeProject)
+		if err != nil {
+			return err
+		}
+		createSpec.CPUs, createSpec.MemoryMB = size.CPUs, size.MemoryMB
+		if !dryRun {
+			fmt.Fprintf(os.Stderr, "VM size: %d processors, %d MB memory (%s)\n", size.CPUs, size.MemoryMB, why)
 		}
 	}
 	res := automate.Run(automate.Options{
