@@ -45,12 +45,15 @@ type savedInstallHarness struct {
 	gracefulErr error
 	vmState     qemu.VMState
 	startErr    error
+	// exitsLate: after a shutdown timeout, QEMU exits during the second wait.
+	exitsLate bool
 }
 
 func (h *savedInstallHarness) install(t *testing.T, store ext.InstalledDiskCache, vmDir string) {
 	t.Helper()
 	prev := []any{postSetupInstallStore, postSetupInstallReq, postSetupGracefulStop, postSetupStopVM,
-		postSetupStartVM, postSetupConfirmDisk, postSetupMarkMediaGone, postSetupRestoreRebootAction, postSetupInspectVM}
+		postSetupStartVM, postSetupConfirmDisk, postSetupMarkMediaGone, postSetupRestoreRebootAction, postSetupInspectVM,
+		postSetupWaitExit}
 	t.Cleanup(func() {
 		postSetupInstallStore = prev[0].(func() ext.InstalledDiskCache)
 		postSetupInstallReq = prev[1].(func(string) (ext.InstalledDiskRequest, bool))
@@ -61,7 +64,12 @@ func (h *savedInstallHarness) install(t *testing.T, store ext.InstalledDiskCache
 		postSetupMarkMediaGone = prev[6].(func(string, string) error)
 		postSetupRestoreRebootAction = prev[7].(func(string) error)
 		postSetupInspectVM = prev[8].(func(string) (string, qemu.VMState, error))
+		postSetupWaitExit = prev[9].(func(string, time.Duration) bool)
 	})
+	postSetupWaitExit = func(string, time.Duration) bool {
+		h.order = append(h.order, "wait-exit")
+		return h.exitsLate
+	}
 	postSetupInstallStore = func() ext.InstalledDiskCache { return store }
 	postSetupInstallReq = func(string) (ext.InstalledDiskRequest, bool) {
 		return ext.InstalledDiskRequest{VMName: "vm1", VMDir: vmDir, InstallFingerprint: "fp"}, true
@@ -136,8 +144,8 @@ func TestSaveInstallDuringRestartSkips(t *testing.T) {
 			t.Fatalf("VM touched: %v saves=%d", h.order, store.saves)
 		}
 	})
-	t.Run("windows will not shut down", func(t *testing.T) {
-		h := &savedInstallHarness{gracefulErr: vmstop.ErrTimeout, vmState: qemu.VMRunning}
+	t.Run("shutdown cannot be requested", func(t *testing.T) {
+		h := &savedInstallHarness{gracefulErr: errors.New("cannot ask the guest to shut down"), vmState: qemu.VMRunning}
 		store := &fakeInstallStore{wanted: true}
 		h.install(t, store, vmDir)
 		handled, err := saveInstallDuringRestart(vmDir, marker, time.Now())
@@ -307,13 +315,22 @@ func TestSaveInstalledSoftwareLeavesTheVMAlone(t *testing.T) {
 			}
 		})
 	}
-	t.Run("windows will not shut down", func(t *testing.T) {
-		h := &savedInstallHarness{gracefulErr: vmstop.ErrTimeout, vmState: qemu.VMRunning}
+	t.Run("shutdown cannot be requested", func(t *testing.T) {
+		h := &savedInstallHarness{gracefulErr: errors.New("cannot ask the guest to shut down"), vmState: qemu.VMRunning}
 		store := &fakeInstallStore{wanted: true}
 		softwareSaveHarness(t, h, store, vmDir, nil)
 		saved, err := SaveInstalledSoftware(vmDir, "plan-a")
 		if saved || err != nil || store.saves != 0 || strings.Join(h.order, ",") != "shutdown" {
 			t.Fatalf("a running Windows must be left running: saved=%v err=%v order=%v", saved, err, h.order)
+		}
+	})
+	t.Run("shutdown started but never finishes: error, no reboot", func(t *testing.T) {
+		h := &savedInstallHarness{gracefulErr: vmstop.ErrTimeout, vmState: qemu.VMRunning}
+		store := &fakeInstallStore{wanted: true}
+		softwareSaveHarness(t, h, store, vmDir, nil)
+		saved, err := SaveInstalledSoftware(vmDir, "plan-a")
+		if saved || err == nil || store.saves != 0 || strings.Join(h.order, ",") != "shutdown,wait-exit" {
+			t.Fatalf("saved=%v err=%v order=%v", saved, err, h.order)
 		}
 	})
 }
@@ -346,4 +363,37 @@ func TestSaveInstalledSoftwareFailures(t *testing.T) {
 			t.Fatal("a VM that does not start again is an error")
 		}
 	})
+}
+
+// Once Windows was told to shut down, a slow shutdown (servicing on the way out)
+// is waited for and never answered with a guest reboot or a QMP reset.
+func TestSlowShutdownIsWaitedForNotRebooted(t *testing.T) {
+	cases := []struct {
+		name        string
+		exitsLate   bool
+		wantHandled bool
+		wantErr     bool
+		wantOrder   string
+		wantSaves   int
+	}{
+		{"exits during the second wait: saved and started", true, true, false, "shutdown,wait-exit,reap,save,start", 1},
+		{"still running: error, VM not touched further", false, true, true, "shutdown,wait-exit", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			vmDir := t.TempDir()
+			marker := filepath.Join(vmDir, ".fenpod", postSetupCompleteRebootMarker)
+			h := &savedInstallHarness{gracefulErr: vmstop.ErrTimeout, vmState: qemu.VMRunning, exitsLate: tc.exitsLate}
+			store := &fakeInstallStore{wanted: true}
+			store.onSave = func(ext.InstalledDiskRequest) { h.order = append(h.order, "save") }
+			h.install(t, store, vmDir)
+			handled, err := saveInstallDuringRestart(vmDir, marker, time.Now())
+			if handled != tc.wantHandled || (err != nil) != tc.wantErr {
+				t.Fatalf("handled=%v err=%v", handled, err)
+			}
+			if got := strings.Join(h.order, ","); got != tc.wantOrder || store.saves != tc.wantSaves {
+				t.Fatalf("order %s saves=%d", got, store.saves)
+			}
+		})
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	coreprogress "github.com/fenpod/fenpod/packages/fenpod-core/progress"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/agent"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/artifact"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/automate"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/deployprogress"
@@ -245,7 +246,7 @@ func run(opts Options) Result {
 		if auto.FreshInstall && !opts.DryRun && !opts.NoSavedInstall && installcache.Store() != nil {
 			if req, ok := installcache.RequestForVMDir(auto.VMDir); ok && installcache.Store().Wanted(req) {
 				rec := timing.Start()
-				err := apply.EnsurePostInstallRestart(auto.VMDir, true)
+				err := saveInstallOptional(auto.VMDir)
 				rec.Mark("Save the Windows install for later rebuilds")
 				res.extraTimings = append(res.extraTimings, rec.Phases()...)
 				if err != nil {
@@ -455,4 +456,35 @@ func resourceProfile(proj *project.Project) string {
 	rt, _ := doc["runtime"].(map[string]any)
 	profile, _ := rt["resource_profile"].(string)
 	return profile
+}
+
+// Seams for saveInstallOptional.
+var (
+	ensureInstallSave = apply.EnsurePostInstallRestart
+	vmReadyAfterSave  = func(vmDir string) error {
+		c, err := agent.ClientForVMDir(vmDir)
+		if err != nil {
+			return err
+		}
+		if ok, detail := c.ReadyDetail(15 * time.Second); !ok {
+			return fmt.Errorf("guest agent not ready: %s", detail)
+		}
+		return nil
+	}
+)
+
+// saveInstallOptional keeps a fresh Windows install for later rebuilds in the
+// VM-only path. The save is optional: when it cannot be done (servicing still
+// busy, Windows would not shut down) but the VM is running and ready, it only
+// warns. It fails only when the VM was left stopped or did not come back.
+func saveInstallOptional(vmDir string) error {
+	err := ensureInstallSave(vmDir, true)
+	if err == nil {
+		return nil
+	}
+	if rerr := vmReadyAfterSave(vmDir); rerr != nil {
+		return fmt.Errorf("%w (VM not ready afterwards: %v)", err, rerr)
+	}
+	fmt.Fprintf(os.Stderr, "WARN: Windows install not saved for later rebuilds: %v (the VM is running and ready)\n", err)
+	return nil
 }

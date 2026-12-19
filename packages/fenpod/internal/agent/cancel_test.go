@@ -57,8 +57,8 @@ func TestRunTaskStopsTheGuestJobWhenTheHostGivesUp(t *testing.T) {
 	if !strings.Contains(res.Error, "stopped") {
 		t.Fatalf("the error should say the job was stopped: %q", res.Error)
 	}
-	if n := CancelInFlightJobs(time.Second); n != 0 {
-		t.Fatalf("no job should be tracked after RunTask returned, got %d", n)
+	if stopped, failed := CancelInFlightJobs(time.Second); stopped+failed != 0 {
+		t.Fatalf("no job should be tracked after RunTask returned, got %d", stopped+failed)
 	}
 }
 
@@ -84,8 +84,8 @@ func TestCancelInFlightJobsStopsWhatIsBeingWaitedFor(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if n := CancelInFlightJobs(time.Second); n != 1 {
-		t.Fatalf("want 1 job cancelled, got %d", n)
+	if stopped, failed := CancelInFlightJobs(time.Second); stopped != 1 || failed != 0 {
+		t.Fatalf("want 1 job cancelled, got stopped=%d failed=%d", stopped, failed)
 	}
 	if got := guest.cancelledJobs(); len(got) == 0 || got[0] != "job-7" {
 		t.Fatalf("cancel did not reach the guest: %v", got)
@@ -117,5 +117,38 @@ func TestCancelJobToleratesFinishedAndMissingJobs(t *testing.T) {
 	}
 	if err := c.CancelJob("", time.Second); err != nil {
 		t.Fatalf("an empty job id is a no-op: %v", err)
+	}
+}
+
+func TestCancelInFlightJobsCountsFailures(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(ts.Close)
+	done := trackJob(Client{BaseURL: ts.URL, Token: "tok"}, "job-x")
+	t.Cleanup(done)
+	if stopped, failed := CancelInFlightJobs(time.Second); stopped != 0 || failed != 1 {
+		t.Fatalf("stopped=%d failed=%d", stopped, failed)
+	}
+}
+
+func TestInterruptCancelMessage(t *testing.T) {
+	cases := []struct {
+		stopped, failed int
+		want            string
+	}{
+		{0, 0, ""},
+		{1, 0, "was stopped"},
+		{0, 1, "could not be stopped"},
+		{1, 1, "1 of 2 running installs"},
+	}
+	for _, tc := range cases {
+		got := InterruptCancelMessage(tc.stopped, tc.failed)
+		if (tc.want == "" && got != "") || !strings.Contains(got, tc.want) {
+			t.Fatalf("%d/%d: %q", tc.stopped, tc.failed, got)
+		}
+		if tc.failed > 0 && strings.Contains(got, "was stopped") {
+			t.Fatalf("%d/%d must not claim success: %q", tc.stopped, tc.failed, got)
+		}
 	}
 }

@@ -45,6 +45,7 @@ var (
 	postSetupMarkMediaGone = qemu.MarkInstallMediaGone
 	postSetupAgentClient   = agent.ClientForVMDir
 	postSetupWaitReady     = waitGuestAfterPostSetupCompleteReboot
+	postSetupWaitExit      = waitVMExit
 )
 
 const postSetupCompleteRebootMarker = "post-setupcomplete-reboot.json"
@@ -225,9 +226,25 @@ type saveStep struct {
 	hold string
 }
 
+// waitVMExit polls until QEMU for vmName is no longer running, for at most
+// timeout. It reports whether the VM stopped.
+func waitVMExit(vmName string, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if _, st, err := postSetupInspectVM(vmName); err == nil && st != qemu.VMRunning {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(time.Second)
+	}
+}
+
 // stopSaveStart shuts Windows down cleanly, hands the disk to the store and
 // starts the VM again. handled=false means the VM was left running untouched
-// (Windows would not shut down). A failed save is only a warning: the VM is
+// (no shutdown could be requested). Once a shutdown was requested the VM is
+// never rebooted or reset: a shutdown that does not finish is an error. A failed save is only a warning: the VM is
 // started either way.
 func stopSaveStart(vmDir string, req ext.InstalledDiskRequest, store ext.InstalledDiskCache, step saveStep) (handled bool, err error) {
 	fmt.Fprintln(os.Stderr, step.announce)
@@ -240,8 +257,18 @@ func stopSaveStart(vmDir string, req ext.InstalledDiskRequest, store ext.Install
 	}
 	if _, gerr := postSetupGracefulStop(req.VMName, vmstop.Options{Timeout: env.GuestShutdownTimeout()}); gerr != nil {
 		if _, state, ierr := postSetupInspectVM(req.VMName); ierr != nil || state == qemu.VMRunning {
-			fmt.Fprintf(os.Stderr, "Windows did not shut down cleanly (%v): %s not saved\n", gerr, step.what)
-			return false, nil
+			if !errors.Is(gerr, vmstop.ErrTimeout) {
+				// No shutdown was started: the VM is untouched.
+				fmt.Fprintf(os.Stderr, "Windows did not shut down cleanly (%v): %s not saved\n", gerr, step.what)
+				return false, nil
+			}
+			// Windows was told to shut down and may be installing updates on the
+			// way out. A reboot or reset now would interrupt it: wait for QEMU to
+			// exit instead, and never fall back to a reboot.
+			fmt.Fprintf(os.Stderr, "Windows is still shutting down (%v); waiting for it to finish…\n", gerr)
+			if !postSetupWaitExit(req.VMName, env.GuestShutdownTimeout()) {
+				return true, fmt.Errorf("Windows was asked to shut down but VM %s is still running after a second wait; it was not reset or restarted", req.VMName)
+			}
 		}
 	}
 	// QEMU has exited; this only clears its pid file and sockets.
@@ -280,7 +307,8 @@ func stopSaveStart(vmDir string, req ext.InstalledDiskRequest, store ext.Install
 // Call it only for a VM whose whole history is known to this run: Windows
 // installed or restored by it, then exactly the plan behind softwareFingerprint.
 // saved=false with a nil error means nothing was done (no store, already saved,
-// or Windows would not shut down) and the VM is running as before.
+// or no shutdown could be requested) and the VM is running as before. A shutdown
+// that was requested but never finished is an error.
 func SaveInstalledSoftware(vmDir, softwareFingerprint string) (saved bool, err error) {
 	softwareFingerprint = strings.TrimSpace(softwareFingerprint)
 	if softwareFingerprint == "" || strings.TrimSpace(vmDir) == "" {
