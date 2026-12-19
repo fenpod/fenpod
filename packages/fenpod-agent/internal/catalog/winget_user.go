@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -24,18 +25,56 @@ type perUserWaitDeps struct {
 	now         func() time.Time
 	budget      time.Duration
 	interval    time.Duration
+	// noConsole, when set, remembers a recent "nobody signed in" failure so the
+	// next per-user packages of the same plan check once instead of waiting again.
+	noConsole *noConsoleMemo
+}
+
+// noConsoleMemoWindow is how long a "nobody signed in" failure skips later waits.
+const noConsoleMemoWindow = 10 * time.Minute
+
+// noConsoleMemo holds the time of the last "nobody signed in" failure.
+type noConsoleMemo struct {
+	mu     sync.Mutex
+	failed time.Time
+}
+
+// perUserNoConsole is shared by the per-user installs of the running agent.
+var perUserNoConsole = &noConsoleMemo{}
+
+func (m *noConsoleMemo) recent(now time.Time) bool {
+	if m == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return !m.failed.IsZero() && now.Sub(m.failed) < noConsoleMemoWindow
+}
+
+func (m *noConsoleMemo) set(t time.Time) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.failed = t
+	m.mu.Unlock()
 }
 
 // waitPerUserWinget waits until a user is signed in at the console and that
 // user's winget alias exists. It returns the user and the winget path, or the
 // error to report once the budget is spent.
 func waitPerUserWinget(ctx context.Context, pkg string, d perUserWaitDeps) (consolesession.User, string, error) {
-	deadline := d.now().Add(d.budget)
+	budget := d.budget
+	if d.noConsole.recent(d.now()) {
+		budget = 0 // nobody signed in a moment ago: check once, do not wait again
+	}
+	deadline := d.now().Add(budget)
 	for {
 		user, err := d.currentUser()
 		exe := ""
 		if err == nil {
 			exe = userWingetPath(user.ProfileDir)
+			d.noConsole.set(time.Time{})
 			if d.aliasExists(exe) {
 				return user, exe, nil
 			}
@@ -44,6 +83,7 @@ func waitPerUserWinget(ctx context.Context, pkg string, d perUserWaitDeps) (cons
 		}
 		if !d.now().Before(deadline) {
 			if err != nil {
+				d.noConsole.set(d.now())
 				return user, "", errors.New(perUserNoConsoleMessage(pkg))
 			}
 			return user, "", errors.New(perUserNoWingetMessage(pkg, user.Name, exe))

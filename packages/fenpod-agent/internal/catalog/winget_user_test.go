@@ -127,3 +127,46 @@ func TestWaitPerUserWinget(t *testing.T) {
 		})
 	}
 }
+
+func TestWaitPerUserWingetRemembersNoConsole(t *testing.T) {
+	now := time.Unix(0, 0)
+	polls := 0
+	signedIn := false
+	memo := &noConsoleMemo{}
+	d := perUserWaitDeps{
+		currentUser: func() (consolesession.User, error) {
+			polls++
+			if signedIn {
+				return consolesession.User{Name: "dev", ProfileDir: `C:\Users\dev`}, nil
+			}
+			return consolesession.User{}, consolesession.ErrNoConsole
+		},
+		aliasExists: func(string) bool { return true },
+		sleep:       func(context.Context, time.Duration) error { now = now.Add(time.Minute); return nil },
+		now:         func() time.Time { return now },
+		budget:      3 * time.Minute,
+		interval:    time.Minute,
+		noConsole:   memo,
+	}
+	steps := []struct {
+		name      string
+		signedIn  bool
+		advance   time.Duration
+		wantErr   bool
+		wantPolls int
+	}{
+		{"first package waits the budget", false, 0, true, 4},
+		{"second package fails at once", false, 0, true, 1},
+		{"after the window it waits again", false, noConsoleMemoWindow, true, 4},
+		{"a sign-in is still seen at once", true, 0, false, 1},
+		{"success clears the memo", false, 0, true, 4},
+	}
+	for _, s := range steps {
+		polls, signedIn = 0, s.signedIn
+		now = now.Add(s.advance)
+		_, _, err := waitPerUserWinget(context.Background(), "Postman.Postman", d)
+		if (err != nil) != s.wantErr || polls != s.wantPolls {
+			t.Fatalf("%s: err=%v polls=%d want err=%v polls=%d", s.name, err, polls, s.wantErr, s.wantPolls)
+		}
+	}
+}

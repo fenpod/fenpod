@@ -30,6 +30,7 @@ func wingetInstallPerUser(ctx context.Context, pkg string, args []string, log fu
 		now:         time.Now,
 		budget:      perUserWaitBudget,
 		interval:    5 * time.Second,
+		noConsole:   perUserNoConsole,
 	})
 	if err != nil {
 		return fail, err

@@ -304,6 +304,7 @@ func applyGuestCatalogPlan(opts ApplyOptions, rec *timing.Recorder) ApplyResult 
 	const catalogPlanInterruptAttempts = 5
 	maxRebootPasses := env.CatalogRebootPasses()
 	rebootPass := 0
+	var busyStart time.Time
 catalogPlanLoop:
 	for rebootPass = 0; rebootPass < maxRebootPasses; rebootPass++ {
 		for attempt := 1; attempt <= catalogPlanInterruptAttempts; attempt++ {
@@ -313,7 +314,22 @@ catalogPlanLoop:
 				RunID:    runID,
 				Progress: progress,
 			})
-			if (catalogPlanInterrupted(task) || catalogPlanOwnRunBusy(task, runID)) && attempt < catalogPlanInterruptAttempts {
+			if catalogPlanOwnRunBusy(task, runID) {
+				// Our own first post is still running in the VM (older agents
+				// answer "already running" instead of attaching): wait on its
+				// own budget, bounded by the plan timeout, not the interrupt one.
+				if busyStart.IsZero() {
+					busyStart = time.Now()
+				}
+				if wait, ok := catalogPlanBusyWait(time.Since(busyStart), timeout); ok {
+					fmt.Fprintf(os.Stderr, "Catalog-plan still running in the VM (run %s); waiting %s…\n", runID, wait)
+					time.Sleep(wait)
+					attempt--
+					continue
+				}
+				break
+			}
+			if catalogPlanInterrupted(task) && attempt < catalogPlanInterruptAttempts {
 				fmt.Fprintf(os.Stderr,
 					"Catalog-plan interrupted (exit=%d job=%s); retry %d/%d…\n",
 					task.ExitCode, strings.TrimSpace(task.JobID), attempt+1, catalogPlanInterruptAttempts,
@@ -472,6 +488,21 @@ func catalogPlanOwnRunBusy(task agent.TaskRunResult, runID string) bool {
 		return false
 	}
 	return strings.Contains(task.Error+" "+task.Stderr+" "+task.Stdout, "(run "+runID+")")
+}
+
+// catalogPlanBusyPoll is the pause between re-posts while our own run is busy.
+const catalogPlanBusyPoll = 15 * time.Second
+
+// catalogPlanBusyWait returns how long to wait before re-posting while our own
+// run is still busy in the VM, and false once the plan timeout is used up.
+func catalogPlanBusyWait(elapsed, timeout time.Duration) (time.Duration, bool) {
+	if timeout <= 0 || elapsed >= timeout {
+		return 0, false
+	}
+	if left := timeout - elapsed; left < catalogPlanBusyPoll {
+		return left, true
+	}
+	return catalogPlanBusyPoll, true
 }
 
 func waitGuestReady(client *agent.Client, timeout time.Duration) error {

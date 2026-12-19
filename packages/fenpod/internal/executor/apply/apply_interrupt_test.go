@@ -2,6 +2,7 @@ package apply
 
 import (
 	"testing"
+	"time"
 
 	"github.com/fenpod/fenpod/packages/fenpod/internal/agent"
 )
@@ -66,6 +67,27 @@ func TestCatalogPlanOwnRunBusy(t *testing.T) {
 	for _, tc := range cases {
 		if got := catalogPlanOwnRunBusy(tc.task, tc.runID); got != tc.want {
 			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestCatalogPlanBusyWait(t *testing.T) {
+	cases := []struct {
+		name             string
+		elapsed, timeout time.Duration
+		want             time.Duration
+		ok               bool
+	}{
+		{"start", 0, 30 * time.Minute, catalogPlanBusyPoll, true},
+		{"long plan past interrupt budget", 10 * time.Minute, 30 * time.Minute, catalogPlanBusyPoll, true},
+		{"near timeout", 30*time.Minute - 5*time.Second, 30 * time.Minute, 5 * time.Second, true},
+		{"timeout used up", 30 * time.Minute, 30 * time.Minute, 0, false},
+		{"no timeout", 0, 0, 0, false},
+	}
+	for _, tc := range cases {
+		got, ok := catalogPlanBusyWait(tc.elapsed, tc.timeout)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("%s: got (%s,%v) want (%s,%v)", tc.name, got, ok, tc.want, tc.ok)
 		}
 	}
 }
