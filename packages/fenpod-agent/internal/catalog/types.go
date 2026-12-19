@@ -62,6 +62,10 @@ type PlanRunResult struct {
 // RunState tracks mutable state for a single plan or provider run.
 type RunState struct {
 	RebootRequested bool
+	// wingetInstalled is what winget reported as installed when the run's first
+	// winget step asked (lower-cased ids); wingetInstalledAsked says it was asked.
+	wingetInstalled      map[string]bool
+	wingetInstalledAsked bool
 }
 
 // ProviderContext carries runtime dependencies for provider steps.

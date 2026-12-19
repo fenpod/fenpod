@@ -13,9 +13,12 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/agent"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/deployprogress"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/env"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/ext"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/installcache"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu/phase"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu/vmscreenshot"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/vmstop"
 )
 
 // Injected for tests (QMP fallback path).
@@ -34,8 +37,15 @@ var (
 	postSetupLoadSpec      = qemu.LoadCreateVmSpec
 	postSetupStopVM        = qemu.StopVM
 	postSetupStartVM       = qemu.StartExistingVM
+	postSetupGracefulStop  = vmstop.Graceful
+	postSetupInstallStore  = installcache.Store
+	postSetupInstallReq    = installcache.RequestForVMDir
+	postSetupInspectVM     = qemu.InspectVM
 	postSetupConfirmDisk   = qemu.ConfirmDiskOnlyHandoff
 	postSetupMarkMediaGone = qemu.MarkInstallMediaGone
+	postSetupAgentClient   = agent.ClientForVMDir
+	postSetupWaitReady     = waitGuestAfterPostSetupCompleteReboot
+	postSetupWaitExit      = waitVMExit
 )
 
 const postSetupCompleteRebootMarker = "post-setupcomplete-reboot.json"
@@ -56,6 +66,22 @@ type postSetupCompleteRebootMarkerData struct {
 //
 // Disable with FENPOD_POST_SETUPCOMPLETE_REBOOT=0.
 func ensurePostSetupCompleteReboot(client *agent.Client, vmDir string) error {
+	return ensurePostInstallRestart(client, vmDir, false)
+}
+
+// EnsurePostInstallRestart is ensurePostSetupCompleteReboot for callers outside this
+// package. freshInstall says this very run installed Windows on the VM and nothing
+// else has touched it since: only then may the restart be used to keep the install
+// for later rebuilds (see saveInstallDuringRestart).
+func EnsurePostInstallRestart(vmDir string, freshInstall bool) error {
+	client, err := agent.ClientForVMDir(vmDir)
+	if err != nil {
+		return err
+	}
+	return ensurePostInstallRestart(&client, vmDir, freshInstall)
+}
+
+func ensurePostInstallRestart(client *agent.Client, vmDir string, freshInstall bool) error {
 	if client == nil {
 		return fmt.Errorf("nil agent client")
 	}
@@ -73,7 +99,7 @@ func ensurePostSetupCompleteReboot(client *agent.Client, vmDir string) error {
 		// Reboot already issued; prior run timed out waiting for ready/WU.
 		fmt.Fprintln(os.Stderr, "Post-SetupComplete reboot: marker issued — resuming ready wait (no second reboot)")
 		if err := waitGuestAfterPostSetupCompleteReboot(client, vmDir); err != nil {
-			return fmt.Errorf("guest not ready after post-SetupComplete reboot: %w", err)
+			return fmt.Errorf("guest not ready after post-SetupComplete reboot: %w (%w)", err, ErrRestartIssued)
 		}
 		if err := writePostSetupCompleteRebootMarker(marker, data.IssuedAt, time.Now().UTC()); err != nil {
 			fmt.Fprintf(os.Stderr, "WARN: post-SetupComplete reboot marker not finalized: %v\n", err)
@@ -118,28 +144,41 @@ func ensurePostSetupCompleteReboot(client *agent.Client, vmDir string) error {
 		fmt.Fprintf(os.Stderr, "Post-SetupComplete reboot: quiet wait ended (%s) — rebooting anyway\n", quietDetail)
 	}
 
-	viaQMP, err := issuePostSetupCompleteReboot(client, vmDir)
-	if err != nil {
-		return fmt.Errorf("post-SetupComplete reboot request: %w", err)
-	}
 	issuedAt := time.Now().UTC()
-	// Persist issued before wait so a timeout/retry does not reboot again mid-WU.
-	if err := writePostSetupCompleteRebootMarker(marker, issuedAt.Format(time.RFC3339), time.Time{}); err != nil {
-		return fmt.Errorf("post-SetupComplete reboot issued but marker write failed (retry would double-reboot): %w", err)
+	saved := false
+	if freshInstall {
+		// A clean shutdown and start does what the reboot does, and lets a
+		// registered store keep the disk while Windows is off.
+		var saveErr error
+		saved, saveErr = saveInstallDuringRestart(vmDir, marker, issuedAt)
+		if saveErr != nil {
+			return fmt.Errorf("restart after saving the Windows install: %w", saveErr)
+		}
 	}
+	if !saved {
+		viaQMP, err := issuePostSetupCompleteReboot(client, vmDir)
+		if err != nil {
+			return fmt.Errorf("post-SetupComplete reboot request: %w", err)
+		}
+		issuedAt = time.Now().UTC()
+		// Persist issued before wait so a timeout/retry does not reboot again mid-WU.
+		if err := writePostSetupCompleteRebootMarker(marker, issuedAt.Format(time.RFC3339), time.Time{}); err != nil {
+			return fmt.Errorf("post-SetupComplete reboot issued but marker write failed (retry would double-reboot): %w (%w)", err, ErrRestartIssued)
+		}
 
-	// Agent schedules reboot after delaySeconds; QMP reset is immediate — still
-	// settle briefly so the agent socket drops before ready polling.
-	settle := env.PostSetupCompleteRebootSettle()
-	if viaQMP && settle < 15*time.Second {
-		settle = 15 * time.Second
-	}
-	if settle > 0 {
-		time.Sleep(settle)
+		// Agent schedules reboot after delaySeconds; QMP reset is immediate — still
+		// settle briefly so the agent socket drops before ready polling.
+		settle := env.PostSetupCompleteRebootSettle()
+		if viaQMP && settle < 15*time.Second {
+			settle = 15 * time.Second
+		}
+		if settle > 0 {
+			time.Sleep(settle)
+		}
 	}
 
 	if err := waitGuestAfterPostSetupCompleteReboot(client, vmDir); err != nil {
-		return fmt.Errorf("guest not ready after post-SetupComplete reboot: %w", err)
+		return fmt.Errorf("guest not ready after post-SetupComplete reboot: %w (%w)", err, ErrRestartIssued)
 	}
 
 	if err := writePostSetupCompleteRebootMarker(marker, issuedAt.Format(time.RFC3339), time.Now().UTC()); err != nil {
@@ -148,6 +187,173 @@ func ensurePostSetupCompleteReboot(client *agent.Client, vmDir string) error {
 		fmt.Fprintf(os.Stderr, "Post-SetupComplete reboot complete (marker %s)\n", marker)
 	}
 	return nil
+}
+
+// ErrShutdownUnfinished means Windows was asked to shut down but QEMU was still
+// running after the second wait: Windows may still be powering off, so the VM
+// must not be reported as running.
+var ErrShutdownUnfinished = errors.New("shutdown requested but not finished")
+
+// ErrRestartIssued marks an error raised after the guest was already rebooted
+// or restarted: the guest may still be coming back.
+var ErrRestartIssued = errors.New("guest restart already issued")
+
+// saveInstallDuringRestart replaces the guest reboot with a clean shutdown, a call to
+// the registered saved-install store, and a start from disk. handled is false when
+// there is no store, the install cannot be identified, one is already saved, or
+// no shutdown could be requested — the caller then reboots the guest as usual and
+// nothing is saved. An error means either the VM is off and could not be started
+// again, or a shutdown was requested but did not finish (ErrShutdownUnfinished):
+// the VM may still be running while Windows powers off.
+func saveInstallDuringRestart(vmDir, marker string, issuedAt time.Time) (handled bool, err error) {
+	store := postSetupInstallStore()
+	if store == nil {
+		return false, nil
+	}
+	req, ok := postSetupInstallReq(vmDir)
+	if !ok || !store.Wanted(req) {
+		return false, nil
+	}
+	return stopSaveStart(vmDir, req, store, saveStep{
+		announce: "Saving this Windows install so the next rebuild can skip Windows Setup: shutting Windows down…",
+		phase:    "saving the Windows install (clean shutdown)",
+		what:     "Windows install",
+		// Written before saving: a VM restored from this install must also wait for
+		// Windows to settle after its first start, and must not be restarted again.
+		beforeSave: func() error {
+			return writePostSetupCompleteRebootMarker(marker, issuedAt.Format(time.RFC3339), time.Time{})
+		},
+	})
+}
+
+// saveStep words one stop-save-start cycle and may prepare the VM folder just
+// before the disk is saved.
+type saveStep struct {
+	announce, phase, what string
+	beforeSave            func() error
+	// hold names the step for a save that belongs to no phase of its own (after
+	// the software install): the progress stays where it is instead of going
+	// back to the first restart.
+	hold string
+}
+
+// waitVMExit polls until QEMU for vmName is no longer running, for at most
+// timeout. It reports whether the VM stopped.
+func waitVMExit(vmName string, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if _, st, err := postSetupInspectVM(vmName); err == nil && st != qemu.VMRunning {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+// stopSaveStart shuts Windows down cleanly, hands the disk to the store and
+// starts the VM again. handled=false means the VM was left running untouched
+// (no shutdown could be requested). Once a shutdown was requested the VM is
+// never rebooted or reset: a shutdown that does not finish is an error. A failed save is only a warning: the VM is
+// started either way.
+func stopSaveStart(vmDir string, req ext.InstalledDiskRequest, store ext.InstalledDiskCache, step saveStep) (handled bool, err error) {
+	fmt.Fprintln(os.Stderr, step.announce)
+	if pub := deployprogress.Active(); pub != nil {
+		if step.hold != "" {
+			pub.Hold(step.hold, step.phase)
+		} else {
+			pub.BeginPhase(deployprogress.PhasePostSetupReboot, step.phase)
+		}
+	}
+	if _, gerr := postSetupGracefulStop(req.VMName, vmstop.Options{Timeout: env.GuestShutdownTimeout()}); gerr != nil {
+		if _, state, ierr := postSetupInspectVM(req.VMName); ierr != nil || state == qemu.VMRunning {
+			if !errors.Is(gerr, vmstop.ErrTimeout) {
+				// No shutdown was started: the VM is untouched.
+				fmt.Fprintf(os.Stderr, "Windows did not shut down cleanly (%v): %s not saved\n", gerr, step.what)
+				return false, nil
+			}
+			// Windows was told to shut down and may be installing updates on the
+			// way out. A reboot or reset now would interrupt it: wait for QEMU to
+			// exit instead, and never fall back to a reboot.
+			fmt.Fprintf(os.Stderr, "Windows is still shutting down (%v); waiting for it to finish…\n", gerr)
+			if !postSetupWaitExit(req.VMName, env.GuestShutdownTimeout()) {
+				return true, fmt.Errorf("Windows was asked to shut down but VM %s is still running after a second wait; it was not reset or restarted: %w", req.VMName, ErrShutdownUnfinished)
+			}
+		}
+	}
+	// QEMU has exited; this only clears its pid file and sockets.
+	if err := postSetupStopVM(req.VMName, false); err != nil {
+		return false, fmt.Errorf("stop VM %s after shutdown: %w", req.VMName, err)
+	}
+	var prepErr error
+	if step.beforeSave != nil {
+		prepErr = step.beforeSave()
+	}
+	if prepErr != nil {
+		fmt.Fprintf(os.Stderr, "WARN: %s not saved: %v\n", step.what, prepErr)
+	} else if msg, serr := store.Save(req); serr != nil {
+		fmt.Fprintf(os.Stderr, "WARN: %s not saved: %v\n", step.what, serr)
+	} else if msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+	}
+	if _, err := postSetupStartVM(req.VMName); err != nil {
+		return true, fmt.Errorf("start VM %s: %w (%w)", req.VMName, err, ErrRestartIssued)
+	}
+	if err := postSetupConfirmDisk(vmDir); err != nil {
+		fmt.Fprintf(os.Stderr, "WARN: disk-only boot check after restart: %v\n", err)
+	} else if err := postSetupMarkMediaGone(vmDir, "saved-install-restart"); err != nil {
+		fmt.Fprintf(os.Stderr, "WARN: install media marker after restart: %v\n", err)
+	}
+	if err := postSetupRestoreRebootAction(vmDir); err != nil {
+		fmt.Fprintf(os.Stderr, "WARN: restore reboot action after restart: %v\n", err)
+	}
+	return true, nil
+}
+
+// SaveInstalledSoftware keeps this VM, with the software just installed on it,
+// so that a rebuild asking for the same software starts from here. It shuts
+// Windows down, saves the disk, starts the VM and waits until it is ready again.
+//
+// Call it only for a VM whose whole history is known to this run: Windows
+// installed or restored by it, then exactly the plan behind softwareFingerprint.
+// saved=false with a nil error means nothing was done (no store, already saved,
+// or no shutdown could be requested) and the VM is running as before. A shutdown
+// that was requested but never finished is an error.
+func SaveInstalledSoftware(vmDir, softwareFingerprint string) (saved bool, err error) {
+	softwareFingerprint = strings.TrimSpace(softwareFingerprint)
+	if softwareFingerprint == "" || strings.TrimSpace(vmDir) == "" {
+		return false, nil
+	}
+	store := postSetupInstallStore()
+	if store == nil {
+		return false, nil
+	}
+	req, ok := postSetupInstallReq(vmDir)
+	if !ok {
+		return false, nil
+	}
+	req.SoftwareFingerprint = softwareFingerprint
+	if !store.Wanted(req) {
+		return false, nil
+	}
+	client, err := postSetupAgentClient(vmDir)
+	if err != nil {
+		return false, nil // cannot wait for the restart: leave the VM alone
+	}
+	handled, err := stopSaveStart(vmDir, req, store, saveStep{
+		announce: "Saving this VM with its software installed, so the next rebuild can start from here: shutting Windows down…",
+		phase:    "saving the VM with its software (clean shutdown)",
+		what:     "VM with its software",
+		hold:     "save for rebuilds",
+	})
+	if err != nil || !handled {
+		return false, err
+	}
+	if err := postSetupWaitReady(&client, vmDir); err != nil {
+		return true, fmt.Errorf("after saving the VM with its software: %w (%w)", err, ErrRestartIssued)
+	}
+	return true, nil
 }
 
 // issuePostSetupCompleteReboot clears install pause-on-reboot, then tries agent
@@ -225,7 +431,7 @@ func waitGuestAfterPostSetupCompleteReboot(client *agent.Client, vmDir string) e
 		opts.OnTick = func(_ time.Duration, detail string) {
 			elapsed := time.Since(started).Round(time.Second)
 			if pub := deployprogress.Active(); pub != nil {
-				pub.TickWait(elapsed, budget, "after reboot: "+detail)
+				pub.TickWait(elapsed, budget, restartWaitMessage(detail))
 			}
 			fmt.Fprintf(os.Stderr, "  still waiting after post-SetupComplete reboot (%s): %s\n", elapsed, detail)
 			if strings.TrimSpace(vmDir) == "" || unfrozeOnce.Load() {
@@ -374,4 +580,15 @@ func writePostSetupCompleteRebootMarker(path, issuedAt string, completedAt time.
 		return err
 	}
 	return os.WriteFile(path, append(raw, '\n'), 0o644)
+}
+
+// restartWaitMessage words a wait for the guest after a restart for the status
+// shown in the guest: a request that failed because Windows is not up yet is
+// "Windows is restarting", not the request's error text.
+func restartWaitMessage(detail string) string {
+	detail = strings.TrimSpace(detail)
+	if detail == "" || strings.Contains(detail, "http://") || strings.Contains(detail, "agent not ready") {
+		return "Windows is restarting"
+	}
+	return detail
 }

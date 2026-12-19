@@ -5,6 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
+
+	"github.com/fenpod/fenpod/packages/fenpod/internal/env"
 
 	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/provision"
@@ -64,7 +67,10 @@ func PrepareForCreate(opts PrepareOptions) error {
 					spec.SourceWindowsISO = meta.SourceISO
 				}
 				if wantProvisioning {
-					if err := ensureAgentTokenForVM(spec.VMName); err != nil {
+					if err := useISOAgentToken(spec, meta.AgentToken); err != nil {
+						return err
+					}
+					if err := recordInstallISO(spec, meta); err != nil {
 						return err
 					}
 				}
@@ -93,18 +99,20 @@ func PrepareForCreate(opts PrepareOptions) error {
 	}
 	virtio := opts.VirtioISO
 	driverTree := opts.DriverTree
-	if virtio == "" && driverTree == "" {
+	if driverTree == "" {
+		// Resolved here once so a missing driver source fails before the long repack.
 		var err error
-		virtio, err = repack.EnsureVirtioISO("", cache)
+		driverTree, err = repack.EnsureDriverTree(virtio, cache)
 		if err != nil {
 			return fmt.Errorf("virtio-win: %w", err)
 		}
 	}
 	repackOpts := repack.Options{
-		SourceISO:  spec.WindowsISO,
-		CacheDir:   cache,
-		VirtioISO:  virtio,
-		DriverTree: driverTree,
+		SourceISO:         spec.WindowsISO,
+		CacheDir:          cache,
+		VirtioISO:         virtio,
+		DriverTree:        driverTree,
+		RequireAgentToken: env.AgentToken(),
 	}
 	var res *repack.Result
 	var err error
@@ -171,11 +179,74 @@ func PrepareForCreate(opts PrepareOptions) error {
 		spec.ProvisioningEmbeddedInInstallISO = true
 	}
 	if wantProvisioning {
-		if err := ensureAgentTokenForVM(spec.VMName); err != nil {
+		if err := useISOAgentToken(spec, res.Metadata.AgentToken); err != nil {
+			return err
+		}
+		if err := recordInstallISO(spec, res.Metadata); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// recordInstallISO writes the install ISO's fingerprint and agent token into the
+// VM's own folder, so a saved install is keyed on what THIS VM was built with
+// even if another VM's build rewrites the shared ISO sidecar meanwhile.
+func recordInstallISO(spec *qemu.CreateVmSpec, meta repack.Metadata) error {
+	if spec.VMName == "" {
+		return nil
+	}
+	vmDir, err := paths.QemuVMDir(spec.VMName)
+	if err != nil {
+		return err
+	}
+	rec := repack.VMInstallRecord{Fingerprint: meta.Fingerprint}
+	if meta.ProvisioningEmbedded && !meta.AttendedMinimal {
+		rec.AgentToken = meta.AgentToken
+	}
+	return repack.WriteVMInstallRecord(vmDir, rec)
+}
+
+// useISOAgentToken makes the VM use the agent token embedded in its install ISO.
+// A cached ISO keeps the token it was built with, so a VM directory that was
+// destroyed and re-created (new random token) adopts the ISO's token instead of
+// forcing a rebuild of the ISO. The staging copy follows, because create-vm
+// restores the VM's token from it after a from-scratch wipe.
+func useISOAgentToken(spec *qemu.CreateVmSpec, isoToken string) error {
+	isoToken = strings.TrimSpace(isoToken)
+	if isoToken == "" || env.AgentToken() != "" || spec.VMName == "" {
+		// No token recorded for the ISO, or an explicit FENPOD_AGENT_TOKEN (which
+		// the ISO was required to match): keep the VM's own token.
+		return ensureAgentTokenForVM(spec.VMName)
+	}
+	vmDir, err := paths.QemuVMDir(spec.VMName)
+	if err != nil {
+		return err
+	}
+	if err := provision.WriteAgentToken(vmDir, isoToken); err != nil {
+		return err
+	}
+	if staging, err := provisioningStagingDir(spec); err == nil {
+		tokenPath := filepath.Join(staging, repack.AgentTokenFile)
+		if raw, rerr := os.ReadFile(tokenPath); rerr == nil && strings.TrimSpace(string(raw)) != isoToken {
+			if werr := os.WriteFile(tokenPath, []byte(isoToken+"\n"), 0o600); werr != nil {
+				return werr
+			}
+		}
+	}
+	return nil
+}
+
+func provisioningStagingDir(spec *qemu.CreateVmSpec) (string, error) {
+	harness := spec.RepoRoot
+	if harness == "" {
+		r, err := paths.ResolveHarnessRoot("")
+		if err != nil {
+			return "", err
+		}
+		harness = r
+	}
+	return filepath.Join(harness, paths.WindowsVMRelpath(), "cache", "provisioning-iso-staging"), nil
 }
 
 func ensureProvisioningStaging(spec *qemu.CreateVmSpec) (string, error) {

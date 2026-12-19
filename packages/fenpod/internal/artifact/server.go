@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/fenpod/fenpod/packages/fenpod-core/handoff"
 	"github.com/fenpod/fenpod/packages/fenpod-core/progress"
@@ -75,6 +76,25 @@ func relUnder(root, abs string) string {
 		return ""
 	}
 	return filepath.ToSlash(rel)
+}
+
+// The guest tray reads the host's progress (host-to-guest.json) through this
+// server. These count the reads this process has served, so a caller can wait
+// until the guest has seen what it just published instead of waiting a fixed time.
+var (
+	hostProgressStarted  atomic.Uint64 // reads begun
+	hostProgressAnswered atomic.Uint64 // highest numbered read answered in full
+)
+
+// HostProgressReads reports how many reads of the host's progress this process
+// has begun, and the highest numbered one it has answered in full. serving is
+// false when this process does not run the server (another fenpod process does,
+// or none): the numbers then say nothing about the guest.
+func HostProgressReads() (started, answered uint64, serving bool) {
+	ownedMu.Lock()
+	serving = owned != nil
+	ownedMu.Unlock()
+	return hostProgressStarted.Load(), hostProgressAnswered.Load(), serving
 }
 
 type Server struct {
@@ -379,6 +399,9 @@ func (s *Server) handleHostProgress(w http.ResponseWriter, r *http.Request) {
 	dest := filepath.Join(root, hostToGuestJSON)
 	switch r.Method {
 	case http.MethodGet:
+		// Numbered before the file is read: a read numbered after a write of the
+		// file is sure to see that write.
+		seq := hostProgressStarted.Add(1)
 		data, err := os.ReadFile(dest)
 		if err != nil {
 			if os.IsNotExist(err) {
@@ -390,7 +413,17 @@ func (s *Server) handleHostProgress(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(data)
+		if _, err := w.Write(data); err == nil {
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+			for {
+				done := hostProgressAnswered.Load()
+				if seq <= done || hostProgressAnswered.CompareAndSwap(done, seq) {
+					break
+				}
+			}
+		}
 		return
 	case http.MethodPut:
 		body, ok := readBody(w, r)

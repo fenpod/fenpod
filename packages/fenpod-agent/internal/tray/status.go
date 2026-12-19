@@ -170,7 +170,7 @@ func Summarize(st Status, fetchErr error) View {
 		// The ok/error frame belongs to an earlier deploy (e.g. a guest apply
 		// started after project up finished): show the task that runs now.
 		v.Level = LevelBusy
-		v.Headline = "Fenpod agent: " + v.Task
+		v.Headline = "Fenpod agent: " + taskWords(v.Task)
 	case deployDone:
 		v.Level = LevelIdle
 		v.DeploySucceeded = true
@@ -198,7 +198,7 @@ func Summarize(st Status, fetchErr error) View {
 		}
 	case v.Task != "":
 		v.Level = LevelBusy
-		v.Headline = "Fenpod agent: " + v.Task
+		v.Headline = "Fenpod agent: " + taskWords(v.Task)
 	case st.RebootPending:
 		v.Level = LevelWarn
 		v.Headline = "Fenpod agent: reboot pending"
@@ -215,18 +215,18 @@ func Summarize(st Status, fetchErr error) View {
 	if prog != nil && (prog.OverallPct > 0 || prog.TaskPct > 0 || prog.Phase != "") && !deployTerminal {
 		pv := ProgressView{
 			Present:    true,
-			Title:      deployTitle(prog.Operation),
+			Title:      deployTitle(prog.Operation, prog.Phase),
 			OverallPct: clampPct(prog.OverallPct),
 			TaskPct:    clampPct(prog.TaskPct),
-			Phase:      prog.Phase,
+			Phase:      phaseLabel(prog.Phase),
 			PhaseIndex: prog.PhaseIndex,
 			PhaseCount: prog.PhaseCount,
-			TaskLabel:  firstNonEmpty(prog.TaskLabel, "task"),
+			TaskLabel:  phaseLabel(firstNonEmpty(prog.TaskLabel, "task")),
 			Waiting:    prog.TaskStatus == "waiting",
 		}
 		if pv.Waiting {
 			wait := firstNonEmpty(st.Activity.Activity.WaitingOn, prog.Message, "wait")
-			pv.TaskHint = "Waiting: " + truncate(wait, 60)
+			pv.TaskHint = "Waiting: " + truncate(shortCommand(wait), 60)
 		} else if prog.Message != "" {
 			pv.TaskHint = prog.Message
 		}
@@ -249,7 +249,7 @@ func Summarize(st Status, fetchErr error) View {
 	}
 	if !v.Progress.Present {
 		if v.Task != "" {
-			v.Details = append(v.Details, "Running: "+v.Task)
+			v.Details = append(v.Details, "Running: "+taskWords(v.Task))
 			// The step is deliberately not part of Task: it changes often and must not look
 			// like one task ending and another starting.
 			if step := strings.TrimSpace(st.Activity.Activity.Step); step != "" {
@@ -434,13 +434,13 @@ func (t *Tracker) Update(cur View, now time.Time) []Note {
 	}
 	if cur.Task != prev.Task {
 		if t.announced != "" {
-			notes = append(notes, Note{Title: "Finished", Body: t.announced, Level: LevelIdle})
+			notes = append(notes, Note{Title: "Finished", Body: taskWords(t.announced), Level: LevelIdle})
 			t.announced = ""
 		}
 		t.taskSince = now
 	}
 	if cur.Task != "" && t.announced != cur.Task && now.Sub(t.taskSince) >= announceAfter {
-		notes = append(notes, Note{Title: "Started", Body: cur.Task, Level: LevelBusy})
+		notes = append(notes, Note{Title: "Started", Body: taskWords(cur.Task), Level: LevelBusy})
 		t.announced = cur.Task
 	}
 	if cur.Level == LevelWarn && prev.Level != LevelWarn && prev.Level != LevelOffline && cur.Task == "" {
@@ -479,11 +479,130 @@ func formatDuration(seconds int) string {
 	return fmt.Sprintf("%dh %02dm", seconds/3600, (seconds%3600)/60)
 }
 
-// deployTitle names the deploy for the popup heading: a from-scratch run
-// installs Windows; anything else installs software in an existing guest.
-func deployTitle(operation string) string {
-	if strings.TrimSpace(operation) == "from-scratch" {
-		return "Windows setup"
+// deployTitle names what the deploy is doing now for the popup heading. A
+// from-scratch run installs Windows first and software afterwards; anything
+// else installs software in an existing guest.
+func deployTitle(operation, phase string) string {
+	if strings.TrimSpace(operation) != "from-scratch" {
+		return "Software install"
 	}
-	return "Software install"
+	switch strings.TrimSpace(phase) {
+	case "catalog-plan", "guest-packages":
+		return "Software install"
+	case "verify":
+		return "Final checks"
+	}
+	return "Windows setup"
+}
+
+// phaseLabels are the words shown for the host's phase ids.
+var phaseLabels = map[string]string{
+	"create-vm":         "create the VM",
+	"wait-guest":        "Windows Setup",
+	"post-setup-reboot": "first restart",
+	"catalog-plan":      "software packages",
+	"guest-packages":    "project scripts",
+	"verify":            "checks",
+}
+
+// phaseLabel turns a phase id into words; anything else is shown as it is.
+func phaseLabel(id string) string {
+	if label, ok := phaseLabels[strings.TrimSpace(id)]; ok {
+		return label
+	}
+	return id
+}
+
+// shortCommand drops the folder of the program a command line starts with:
+// the popup has room for "winget.exe install --id Git.Git", not for the path
+// in front of it. Text that does not start with a program path is unchanged.
+func shortCommand(s string) string {
+	s = strings.TrimSpace(s)
+	rest := s
+	quoted := strings.HasPrefix(rest, `"`)
+	if quoted {
+		rest = rest[1:]
+	}
+	if !startsWithPath(rest) {
+		return s
+	}
+	// The program ends at the closing quote or, unquoted, at the first ".exe" followed
+	// by a space or the end (an unquoted path may contain spaces: C:\Program Files).
+	var program, args string
+	if quoted {
+		i := strings.Index(rest, `"`)
+		if i < 0 {
+			return s
+		}
+		program, args = rest[:i], rest[i+1:]
+	} else {
+		end := exeEnd(rest)
+		if end < 0 {
+			return s
+		}
+		program, args = rest[:end], rest[end:]
+	}
+	if !strings.HasSuffix(strings.ToLower(program), ".exe") {
+		return s
+	}
+	if i := strings.LastIndexAny(program, `\/`); i >= 0 {
+		program = program[i+1:]
+	}
+	return strings.TrimSpace(program + " " + strings.TrimSpace(args))
+}
+
+// exeEnd returns the index just after the first ".exe" that ends a word, or -1.
+func exeEnd(s string) int {
+	lower := strings.ToLower(s)
+	for from := 0; ; {
+		i := strings.Index(lower[from:], ".exe")
+		if i < 0 {
+			return -1
+		}
+		end := from + i + len(".exe")
+		if end == len(s) || s[end] == ' ' {
+			return end
+		}
+		from = end
+	}
+}
+
+// startsWithPath reports whether s starts with an absolute path: a drive letter
+// (C:\), a UNC path (\\) or a slash.
+func startsWithPath(s string) bool {
+	if len(s) >= 3 && s[1] == ':' && (s[2] == '\\' || s[2] == '/') {
+		c := s[0] | 0x20
+		return c >= 'a' && c <= 'z'
+	}
+	return strings.HasPrefix(s, `\\`) || strings.HasPrefix(s, "/")
+}
+
+// taskNames are the words shown for the agent's task types.
+var taskNames = map[string]string{
+	"fenpod.catalog-plan":            "software install",
+	"fenpod.catalog-package":         "package install",
+	"fenpod.guest-script":            "project script",
+	"fenpod.guest-url-catalog":       "file downloads",
+	"fenpod.toolchain-install":       "toolchain install",
+	"fenpod.install-virtio-drivers":  "driver install",
+	"fenpod.optional-features-apply": "Windows features",
+	"fenpod.agent-upgrade":           "agent upgrade",
+	"fenpod.repo-sync":               "repository sync",
+	"fenpod.software-inventory":      "software inventory",
+	"fenpod.enable-rdp":              "Remote Desktop setup",
+}
+
+// taskWords replaces the task type a task description starts with by words and
+// keeps what follows it (a label, a step). Unknown types are shown as they are.
+func taskWords(task string) string {
+	task = strings.TrimSpace(task)
+	id, rest, _ := strings.Cut(task, " ")
+	name, ok := taskNames[id]
+	if !ok {
+		return task
+	}
+	if rest = strings.TrimSpace(rest); rest != "" {
+		return name + " " + rest
+	}
+	return name
 }

@@ -194,3 +194,59 @@ func ProHint(status string) string {
 	}
 	return f(status)
 }
+
+// InstalledDiskRequest describes one VM and the install it would get, so an
+// extension can decide whether a finished Windows install can be reused for it.
+type InstalledDiskRequest struct {
+	VMName   string
+	VMDir    string
+	DiskPath string
+	// InstallISO is the prepared install media the VM is (or would be) installed from.
+	InstallISO string
+	// InstallFingerprint identifies everything that goes into that install: the
+	// Windows media, the answer file and the files staged for first boot.
+	InstallFingerprint string
+	// AgentToken is the guest agent token built into InstallISO.
+	AgentToken string
+	DiskGB     int
+	// Arch is the guest architecture (amd64, arm64); Firmware the firmware image.
+	Arch     string
+	Firmware string
+	// SoftwareFingerprint identifies the software installed on top of Windows
+	// (the catalog plan and the scripts it runs). Empty means Windows alone. A
+	// store keeps the two apart: a disk saved with software is only handed out
+	// for a request with the same fingerprint.
+	SoftwareFingerprint string
+}
+
+// InstalledDiskCache keeps a finished Windows install so that building the same
+// VM again starts from it instead of running Windows Setup. Community registers
+// none and always installs.
+type InstalledDiskCache interface {
+	// Restore fills req.VMDir with a saved install (disk, firmware variables and
+	// the files that mark the install as done) and reports true. False means
+	// there is nothing to reuse and Windows Setup must run; an error means a saved
+	// install exists but could not be used.
+	Restore(req InstalledDiskRequest) (restored bool, message string, err error)
+	// Wanted reports whether Save would store a new install for req (none saved yet).
+	Wanted(req InstalledDiskRequest) bool
+	// Save stores the install in req.VMDir. It is called only while the VM is
+	// shut down cleanly and must leave req.VMDir startable.
+	Save(req InstalledDiskRequest) (message string, err error)
+}
+
+var installedDiskCache InstalledDiskCache
+
+// RegisterInstalledDiskCache sets the saved-install store.
+func RegisterInstalledDiskCache(c InstalledDiskCache) {
+	mu.Lock()
+	defer mu.Unlock()
+	installedDiskCache = c
+}
+
+// GetInstalledDiskCache returns the saved-install store, nil when none is registered.
+func GetInstalledDiskCache() InstalledDiskCache {
+	mu.RLock()
+	defer mu.RUnlock()
+	return installedDiskCache
+}

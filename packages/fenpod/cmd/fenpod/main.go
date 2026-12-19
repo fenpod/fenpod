@@ -54,11 +54,12 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/trust"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/tui"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/unattend"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/vmstop"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/watchsetup"
 )
 
 // version is overridden at release time: -ldflags "-X main.version=<tag without v>".
-var version = "0.1.1"
+var version = "0.1.2"
 
 // vmTarget holds optional --vm-name / --project for CLI VM resolution.
 type vmTarget struct {
@@ -289,6 +290,11 @@ func installHostInterruptGuard() {
 		// Close a visible browser opened by `image download --interactive` (no orphan Chrome/profile).
 		imagedl.CloseInteractiveBrowsers()
 		scratch.BlockDurableRecording(sig.String())
+		// Stop what the guest is doing for this command (an install in progress):
+		// otherwise it runs on unwatched and the next attempt collides with it.
+		if msg := agent.InterruptCancelMessage(agent.CancelInFlightJobs(5 * time.Second)); msg != "" {
+			fmt.Fprintln(os.Stderr, "\n"+msg)
+		}
 		os.Exit(130)
 	}()
 }
@@ -1084,6 +1090,36 @@ func cmdCatalogShow(args []string) error {
 			enc.SetIndent("", "  ")
 			return enc.Encode(map[string]any{
 				"ok": true, "implementation": "go", "kind": "packages", "entry": row,
+			})
+		}
+	}
+	// Bundles: by id, or as search prints them ("bundle:<id>").
+	bundleKey := catalog.NormalizeKey(strings.TrimPrefix(strings.TrimSpace(name), "bundle:"))
+	if rows, ok := index["bundles"].([]any); ok {
+		for _, raw := range rows {
+			row, ok := raw.(map[string]any)
+			if !ok || catalog.NormalizeKey(fmt.Sprint(row["id"])) != bundleKey {
+				continue
+			}
+			if format == "text" {
+				fmt.Printf("bundle: %s\n", row["id"])
+				if d := fmt.Sprint(row["description"]); d != "" && d != "<nil>" {
+					fmt.Printf("  %s\n", d)
+				}
+				if expands, ok := row["expands_to"].([]any); ok && len(expands) > 0 {
+					parts := make([]string, 0, len(expands))
+					for _, e := range expands {
+						parts = append(parts, fmt.Sprint(e))
+					}
+					fmt.Printf("  installs: %s\n", strings.Join(parts, ", "))
+				}
+				fmt.Printf("  install: %v\n", row["install_spec"])
+				return nil
+			}
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(map[string]any{
+				"ok": true, "implementation": "go", "kind": "bundles", "entry": row,
 			})
 		}
 	}
@@ -1954,6 +1990,12 @@ func cmdTrustVerify(args []string) error {
 	if err != nil {
 		return err
 	}
+	// The signature file normally sits beside the catalog: use it without being told.
+	if sidecarPath == "" {
+		if st, err := os.Stat(catalogPath + ".sig"); err == nil && !st.IsDir() {
+			sidecarPath = catalogPath + ".sig"
+		}
+	}
 	var sidecar map[string]any
 	if sidecarPath != "" {
 		sb, err := os.ReadFile(sidecarPath)
@@ -1972,8 +2014,18 @@ func cmdTrustVerify(args []string) error {
 	if err != nil {
 		return err
 	}
+	out := map[string]any{"ok": true, "implementation": "go", "key_id": matched, "signed": matched != ""}
+	if sidecarPath != "" {
+		out["sidecar"] = sidecarPath
+	}
+	if matched != "" {
+		out["message"] = "the signature by " + matched + " matches this file"
+	} else {
+		// Not an error unless asked for, but never to be mistaken for a pass.
+		out["message"] = "no signature found: nothing was verified (--require-signature makes that an error)"
+	}
 	enc := json.NewEncoder(os.Stdout)
-	return enc.Encode(map[string]any{"ok": true, "implementation": "go", "key_id": matched})
+	return enc.Encode(out)
 }
 
 func cmdTrustKey(args []string) error {
@@ -2883,9 +2935,9 @@ func cmdCreateVM(args []string) error {
 		VMHostname: env.DefaultVMHostname(),
 		ImageIndex: unattend.DefaultImageIndex,
 		DiskGB:     64,
-		MemoryMB:   4096,
-		CPUs:       4,
 	}
+	// Processors and memory: --cpus / --memory-mb when given, else the project's
+	// resource profile reduced to this host (as project up does).
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -3048,9 +3100,26 @@ func cmdCreateVM(args []string) error {
 	if !vmNameExplicit {
 		spec.VMName = project.ResolveVMName("", projectDir)
 	}
+	var sizeProject *project.Project
 	if projectDir != "" {
 		if loaded, err := project.LoadForCLI(projectDir); err == nil {
 			spec.NATRules = project.ResolveNATRules(loaded)
+			sizeProject = &loaded
+		}
+	}
+	if spec.CPUs == 0 || spec.MemoryMB == 0 {
+		size, why, err := projectup.ResolveVMSize(sizeProject)
+		if err != nil {
+			return err
+		}
+		if spec.CPUs == 0 {
+			spec.CPUs = size.CPUs
+		}
+		if spec.MemoryMB == 0 {
+			spec.MemoryMB = size.MemoryMB
+		}
+		if !dryRun {
+			fmt.Fprintf(os.Stderr, "VM size: %d processors, %d MB memory (%s)\n", spec.CPUs, spec.MemoryMB, why)
 		}
 	}
 	if root, err := paths.ResolveHarnessRoot(""); err == nil {
@@ -3304,6 +3373,7 @@ func cmdStartVM(args []string) error {
 func cmdStopVM(args []string) error {
 	format := "json"
 	force := false
+	timeout := vmstop.DefaultTimeout
 	vmName := ""
 	projectDir := ""
 	for i := 0; i < len(args); i++ {
@@ -3311,6 +3381,16 @@ func cmdStopVM(args []string) error {
 		switch {
 		case a == "--force":
 			force = true
+		case a == "--timeout":
+			if i+1 >= len(args) {
+				return fmt.Errorf("--timeout requires seconds")
+			}
+			i++
+			n, err := strconv.Atoi(args[i])
+			if err != nil || n <= 0 {
+				return fmt.Errorf("--timeout requires a positive number of seconds, got %q", args[i])
+			}
+			timeout = time.Duration(n) * time.Second
 		case a == "--format":
 			if i+1 >= len(args) {
 				return fmt.Errorf("--format requires json or text")
@@ -3340,10 +3420,33 @@ func cmdStopVM(args []string) error {
 		}
 	}
 	vmName = project.ResolveVMName(vmName, projectDir)
+	// Without --force, Windows is asked to shut down first: cutting the power loses
+	// unsaved data and, repeated, sends Windows into Automatic Repair.
+	how := "power cut (--force)"
+	clean := false
+	if !force {
+		fmt.Fprintf(os.Stderr, "Shutting down Windows in %s (up to %s; --force cuts the power at once)…\n", vmName, timeout)
+		res, gerr := vmstop.Graceful(vmName, vmstop.Options{Timeout: timeout})
+		switch {
+		case gerr == nil && res.Method == vmstop.MethodNotRunning:
+			how = "was not running"
+			clean = true
+		case gerr == nil:
+			how = fmt.Sprintf("clean shutdown via %s in %s", res.Method, res.Elapsed.Round(time.Second))
+			clean = true
+		case errors.Is(gerr, vmstop.ErrTimeout):
+			how = fmt.Sprintf("Windows did not shut down within %s: power cut", timeout)
+			fmt.Fprintf(os.Stderr, "warning: %s\n", how)
+		default:
+			how = fmt.Sprintf("could not ask Windows to shut down (%v): power cut", gerr)
+			fmt.Fprintf(os.Stderr, "warning: %s\n", how)
+		}
+	}
+	// Reaps QEMU if it is still there and clears the pid file and sockets.
 	if err := qemu.StopVM(vmName, force); err != nil {
 		return err
 	}
-	msg := fmt.Sprintf("stopped VM %s (force=%v)", vmName, force)
+	msg := fmt.Sprintf("stopped VM %s (%s)", vmName, how)
 	if format == "text" {
 		fmt.Println(msg)
 		return nil
@@ -3351,7 +3454,8 @@ func cmdStopVM(args []string) error {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(map[string]any{
-		"ok": true, "implementation": "go", "vm_name": vmName, "force": force, "message": msg,
+		"ok": true, "implementation": "go", "vm_name": vmName, "force": force,
+		"clean_shutdown": clean, "message": msg,
 	})
 }
 
@@ -6288,9 +6392,21 @@ func cmdAutomate(args []string) error {
 		DiskGB:             diskGB,
 		RepoRoot:           harness,
 	}
+	var sizeProject *project.Project
 	if projectDir != "" {
 		if loaded, err := project.LoadForCLI(projectDir); err == nil {
 			createSpec.NATRules = project.ResolveNATRules(loaded)
+			sizeProject = &loaded
+		}
+	}
+	if !skipCreate {
+		size, why, err := projectup.ResolveVMSize(sizeProject)
+		if err != nil {
+			return err
+		}
+		createSpec.CPUs, createSpec.MemoryMB = size.CPUs, size.MemoryMB
+		if !dryRun {
+			fmt.Fprintf(os.Stderr, "VM size: %d processors, %d MB memory (%s)\n", size.CPUs, size.MemoryMB, why)
 		}
 	}
 	res := automate.Run(automate.Options{
@@ -6342,6 +6458,7 @@ func cmdProjectUp(args []string) error {
 	vmName := ""
 	planPath := ""
 	windowsISO := ""
+	noSavedInstall := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -6357,6 +6474,8 @@ func cmdProjectUp(args []string) error {
 			confirmDestroy = true
 		case a == "--skip-create":
 			skipCreate = true
+		case a == "--no-saved-install":
+			noSavedInstall = true
 		case a == "--windows-iso":
 			if i+1 >= len(args) {
 				return fmt.Errorf("--windows-iso requires a path")
@@ -6415,6 +6534,7 @@ func cmdProjectUp(args []string) error {
 		VMName:         vmName,
 		PlanPath:       planPath,
 		WindowsISO:     windowsISO,
+		NoSavedInstall: noSavedInstall,
 	})
 	if format == "text" {
 		fmt.Println(tui.RenderSteps(projectup.FormatText(res), res.Automate.Steps))

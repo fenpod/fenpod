@@ -9,8 +9,8 @@ editLink: https://github.com/fenpod/fenpod/edit/main/docs/windows-iso.md
 
 Before **`fenpod create-vm`** or **`fenpod automate --from-scratch`**, you need:
 
-1. **QEMU 7.2+** installed on the host (**mandatory** — Fenpod does not install it; see [Getting started — QEMU](https://fenpod.com/onboarding#qemu-mandatory-for-vm-tracks)).
-2. A **Windows installation ISO** (or, for some manifest entries, a QEMU **`.ova` zip**) that matches your **host CPU**. This page is the canonical guide for **retrieving and placing** that image.
+1. **QEMU 7.2+** installed on the host (**mandatory**; `./install.sh` and `fenpod setup-host --install` install it when missing — see [Getting started — QEMU](https://fenpod.com/onboarding#qemu-mandatory-for-vm-tracks)).
+2. A **Windows installation ISO** that matches your **host CPU**. This page is the canonical guide for **retrieving and placing** that image.
 
 **Not covered here:** the secondary **provisioning ISO** built by **`fenpod build-provisioning-iso`** (guest scripts and Sumex payloads). See [ADR 0001 — Provisioning ISO ownership](https://github.com/fenpod/fenpod/blob/main/docs/architecture/adr/0001-provisioning-iso-ownership.md) (in-repo).
 
@@ -119,7 +119,7 @@ Example: point **`darwin:amd64`** at **`win11-client-x64`** for Intel Mac dev VM
 - **URL:** `https://fenpod.com/image-manifest.json`
 - **`fenpod image download`** and **`fenpod image download-recommended`** fetch this manifest by default (cache: `.cache/fenpod/image-manifest.json`), then fall back to **`packages/windows-vm/image-manifest.json`** when offline.
 - **`fenpod image fetch-manifest`** — refresh the cache (and **`--write-local`** to update the repo copy).
-- **`--local-manifest`** — skip the published manifest; **`FENPOD_SKIP_REMOTE_IMAGE_MANIFEST=1`** — same via env.
+- **`--local-manifest`** — skip the published manifest. **`FENPOD_IMAGE_MANIFEST_URL`** overrides the manifest URL that `fenpod update` fetches.
 
 **Automated download** (when the manifest entry has a real `url`, not `REPLACE_…`):
 
@@ -175,7 +175,7 @@ Pick **one** approach:
 |--------|------------|
 | **iso-drop** (simplest) | Copy **exactly one** `*.iso` into `packages/windows-vm/iso-drop/` — **no rename required** if it is the only file. |
 | **cache** (after `fenpod image download`) | Leave the file under `packages/windows-vm/cache/` with the manifest `filename`. |
-| **Explicit path** | `export WINDOWS_ISO=/absolute/path/to/your.iso` before `create-vm` / `automate`. |
+| **Explicit path** | Pass `--windows-iso /absolute/path/to/your.iso` to `create-vm` / `automate` / `project up`. |
 | **stage helper** | `fenpod image download /path/to/your.iso` |
 
 See also [`iso-drop/README.txt`](https://github.com/fenpod/fenpod/blob/main/packages/windows-vm/iso-drop/README.txt).
@@ -190,7 +190,7 @@ fenpod image resolve-index /path/to/your.iso
 ls -lh packages/windows-vm/iso-drop/*.iso
 ```
 
-Then continue with [onboarding Track C](https://fenpod.com/onboarding#track-c-sumex-tardoc-reference-vm) or **`fenpod automate --from-scratch`**.
+Then continue with [onboarding Track D](https://fenpod.com/onboarding#track-d-generic-windows-dev-vm) or **`fenpod automate --from-scratch`**.
 
 ---
 
@@ -237,8 +237,7 @@ Same as **macOS Apple Silicon**: **Windows 11 ARM64** only → **`win11-client-a
 
 | Option | When to use |
 |--------|-------------|
-| **Windows 11 Development Environment (.ova zip)** | Pre-built dev desktop — manifest id **`example-wde-qemu-amd64`** |
-| **Windows Server 2025 eval** | When published — manifest placeholder **`ws2025-eval-x64`** |
+| **Windows Server 2025 Evaluation** | Server 2025 integration tests on Intel Mac or Linux x86_64 — manifest id **`ws2025-eval-x64`** |
 
 ---
 
@@ -254,7 +253,7 @@ The **Fenpod catalog** (`fenpod-catalog.json`) lists friendly names you can put 
 | `install:` | `bundle:dev-desktop` | Expands to multiple catalog entries |
 
 **Published URL:** `https://fenpod.com/fenpod-catalog.json`  
-**Signature:** `https://fenpod.com/fenpod-catalog.json.sig` (Ed25519, key `winbox-official-2026`) — verified on `fenpod update` when present.  
+**Signature:** `https://fenpod.com/fenpod-catalog.json.sig` (Ed25519, key `winbox-official-2026`) — required and verified: `fenpod update` keeps what you have when it does not match.  
 **Project overlays:** `catalog.merge: [./my-catalog.json]` in your state file, or APT-style **`fenpod catalog source add`** — see **[Fenpod catalog](https://fenpod.com/catalog)**.
 
 ```bash
@@ -326,17 +325,15 @@ Without `fenpod` on PATH (from a checkout):
 |---------|--------------|------------|
 | `create-vm` exits on **x64** filename on Mac ARM | Wrong ISO architecture | Download **Win11 ARM64**; see [Choose the right image](#choose-the-right-image-first). |
 | QEMU cannot start guest | ISO arch ≠ host | Run **`fenpod image recommend`** and match **`qemu.guest_arch`**. |
-| `fenpod image download win11-client-*` fails with *Sentinel* / *bot protection* | Microsoft rejected the automated picker | Retry with **`--manual`** (paste the link from your own browser) or, with Pro, **`--interactive`** (visible browser, you click); see [step 3](#3-download-or-print-official-instructions). |
+| `fenpod image download win11-client-*` fails with *Sentinel* / *bot protection* | Microsoft rejected the automated picker | Retry with **`--manual`** (paste the link from your own browser) or, with Pro, **`--interactive`** (visible browser, you click); see step 3 of the [recommended workflow](#recommended-workflow-with-fenpod). |
 | `fenpod image download` fails URL / hash | Placeholder manifest | Use **`fenpod image guide --format full`**; download in browser; update manifest or use **`iso-drop/`**. |
 | **Home** installed instead of **Pro** | Wrong image index on multi-edition ISO | Run **`fenpod image resolve-index`**; confirm **Pro** in output; or set **`WINDOWS_IMAGE_INDEX`**. |
 | Wrong Windows edition installed | Multi-index ISO | Run **`fenpod image resolve-index`**; or set **`WINDOWS_IMAGE_INDEX`**. |
-| Several ISOs in one folder | Ambiguous pick | Keep **one** file in **`iso-drop/`**, or set **`WINDOWS_ISO`**. |
-| Guest type registration fails | Guest ostype mismatch | `qemu-system-* list ostypes \| rg -i windows`; set **`WINDOWS_OSTYPE`** per [windows-vm README](https://github.com/fenpod/fenpod/blob/main/packages/windows-vm/README.md). |
+| Several ISOs in one folder | Ambiguous pick | Keep **one** file in **`iso-drop/`**, or pass **`--windows-iso`**. |
 
 ---
 
 ## After the ISO is ready
 
-1. **`fenpod setup-host --install`** — host tools and manifest checks; **requires QEMU** on PATH for VM work (verifies `qemu-system-*`; does **not** install QEMU).
+1. **`fenpod setup-host --install`** — host tools and manifest checks; **requires QEMU** on PATH for VM work (verifies `qemu-system-*`; `--install` installs missing QEMU / xorriso / p7zip).
 2. **`fenpod automate --from-scratch`** — full pipeline, or **`fenpod manual`** for step-by-step commands.
-3. While the ISO downloads, use the checklist in [windows-vm README — While the Windows ISO downloads](https://github.com/fenpod/fenpod/blob/main/packages/windows-vm/README.md#while-the-windows-iso-downloads).

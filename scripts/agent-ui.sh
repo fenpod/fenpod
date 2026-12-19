@@ -43,7 +43,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # shellcheck disable=SC1090
-eval "$("$CURL_HELPER" "${PASS_THROUGH[@]}" --print-env)"
+eval "$("$CURL_HELPER" ${PASS_THROUGH[@]+"${PASS_THROUGH[@]}"} --print-env)"
 
 if [[ -z "${FENPOD_AGENT_URL:-}" || -z "${FENPOD_AGENT_TOKEN:-}" ]]; then
   echo "error: agent-curl --print-env did not set URL/token" >&2

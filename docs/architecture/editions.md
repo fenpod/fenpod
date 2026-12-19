@@ -11,11 +11,11 @@ editLink: https://github.com/fenpod/fenpod/edit/main/docs/architecture/editions.
 | License | Apache-2.0 | Proprietary EULA |
 | Binary | `fenpod` | `fenpod` built with `-tags fenpod_pro` |
 | `fenpod version` | `"edition":"community"`, `"pro_binary":false` | `"edition":"pro"` when licensed; `"pro_binary":true` always |
-| Source | This public/private-soon GitHub tree | Private overlay under `packages/fenpod/pro/` + `packages/fenpod-agent/pro/` (gitignored) |
+| Source | This public GitHub repository (`fenpod/fenpod`) | Private overlay under `packages/fenpod/pro/` + `packages/fenpod-agent/pro/` (gitignored) |
 
 ## Runtime license (customer upgrade path)
 
-End users do **not** sync the overlay. They install a Pro drop over Community with [`packaging/install-pro.sh`](../../packaging/install-pro.sh) (places Pro `fenpod` on `PATH` and runs `fenpod license activate`).
+End users do **not** sync the overlay. They install a Pro binary (published as releases of `fenpod/fenpod-pro-dist`) over Community with [`packaging/install-pro.sh`](../../packaging/install-pro.sh) (places Pro `fenpod` on `PATH` and runs `fenpod license activate`).
 
 - Pro `register` calls `edition.MarkProBinary()` always, then `license.Evaluate()`.
 - Missing / invalid / **expired** license → no Pro registrations; runtime `edition` stays `community` (Community verbs keep working).

@@ -107,10 +107,22 @@ func Recommend(manifestPath string) (RecommendResult, error) {
 			rec = fallbackID["amd64"]
 		}
 	}
+	msg := fmt.Sprintf("recommended %s for host arch %s", rec, host)
+	// On x64 the free Server evaluation comes first because it downloads without
+	// a browser; say so, and name the desktop alternative when there is one.
+	if strings.Contains(rec, "eval") {
+		msg += " (free evaluation edition, direct download)"
+		for _, id := range ids {
+			if strings.HasPrefix(id, "win11-client") {
+				msg += "; for a Windows 11 desktop use " + id
+				break
+			}
+		}
+	}
 	return RecommendResult{
 		OK: true, Implementation: "go", HostArch: host, RecommendedID: rec,
 		Candidates: ids, ManifestPath: manifestPath,
-		Message: fmt.Sprintf("recommended %s for host arch %s", rec, host),
+		Message: msg,
 	}, nil
 }
 

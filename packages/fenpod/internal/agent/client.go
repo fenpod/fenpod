@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -452,6 +453,79 @@ func (c Client) WaitJobOpts(jobID string, opts WaitJobOptions) JobResult {
 	}
 }
 
+// CancelJob asks the guest to stop a job (and the installer it started). A job
+// that already finished is not an error.
+func (c Client) CancelJob(jobID string, timeout time.Duration) error {
+	if strings.TrimSpace(jobID) == "" {
+		return nil
+	}
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	code, _, err := c.request(http.MethodPost, "/v1/jobs/"+jobID+"/cancel", nil, true, timeout)
+	if err != nil {
+		return err
+	}
+	if code == http.StatusOK || code == http.StatusConflict || code == http.StatusNotFound {
+		return nil // stopped, already finished, or gone with an agent restart
+	}
+	return fmt.Errorf("cancel job %s: HTTP %d", jobID, code)
+}
+
+// inFlight holds the guest jobs this process is waiting for, so an interrupted
+// command (Ctrl-C) can stop them instead of leaving an install running in the VM.
+var inFlight = struct {
+	mu   sync.Mutex
+	jobs map[string]Client
+}{jobs: map[string]Client{}}
+
+func trackJob(c Client, jobID string) (done func()) {
+	inFlight.mu.Lock()
+	inFlight.jobs[jobID] = c
+	inFlight.mu.Unlock()
+	return func() {
+		inFlight.mu.Lock()
+		delete(inFlight.jobs, jobID)
+		inFlight.mu.Unlock()
+	}
+}
+
+// CancelInFlightJobs asks the guest to stop every job this process is waiting
+// for. It returns how many cancel requests the guest accepted and how many
+// failed. For use when the command is interrupted: without it the guest carries
+// on installing with nobody watching.
+func CancelInFlightJobs(timeout time.Duration) (stopped, failed int) {
+	inFlight.mu.Lock()
+	jobs := make(map[string]Client, len(inFlight.jobs))
+	for id, c := range inFlight.jobs {
+		jobs[id] = c
+	}
+	inFlight.mu.Unlock()
+	for id, c := range jobs {
+		if err := c.CancelJob(id, timeout); err != nil {
+			failed++
+		} else {
+			stopped++
+		}
+	}
+	return stopped, failed
+}
+
+// InterruptCancelMessage words the outcome of CancelInFlightJobs for the user.
+// It is empty when there was nothing to stop.
+func InterruptCancelMessage(stopped, failed int) string {
+	switch {
+	case stopped == 0 && failed == 0:
+		return ""
+	case failed == 0:
+		return "Interrupted: the running install in the VM was stopped."
+	case stopped == 0:
+		return "Interrupted: the running install in the VM could not be stopped and may still be running in the VM."
+	default:
+		return fmt.Sprintf("Interrupted: %d of %d running installs in the VM could not be stopped and may still be running in the VM.", failed, stopped+failed)
+	}
+}
+
 // RunTaskOptions configures PostTask + WaitJob for a structured agent task.
 type RunTaskOptions struct {
 	Timeout   time.Duration
@@ -491,9 +565,17 @@ func (c Client) RunTaskOpts(taskType string, payload map[string]any, opts RunTas
 		if task.JobID == "" {
 			return TaskRunResult{OK: false, ExitCode: 1, Error: "agent async task missing jobId"}
 		}
+		done := trackJob(c, task.JobID)
 		job := c.WaitJobOpts(task.JobID, WaitJobOptions{
 			Timeout: timeout, OnTick: opts.OnTick, TickEvery: opts.TickEvery,
 		})
+		done()
+		stoppedInGuest := false
+		if job.Status == "timeout" {
+			// The host stops waiting: stop the guest too, or the job runs on
+			// unwatched and gets in the way of the next attempt.
+			stoppedInGuest = c.CancelJob(task.JobID, 15*time.Second) == nil
+		}
 		if job.Status == "not_found" {
 			return TaskRunResult{
 				OK: false, ExitCode: 1, Stdout: job.Stdout, Stderr: job.Stderr,
@@ -520,6 +602,9 @@ func (c Client) RunTaskOpts(taskType string, payload map[string]any, opts RunTas
 		if job.Status == "timeout" {
 			if errMsg == "" {
 				errMsg = "agent task job timed out"
+			}
+			if stoppedInGuest {
+				errMsg += " (the job in the VM was stopped)"
 			}
 			exit = 124
 			ok = false

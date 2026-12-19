@@ -67,7 +67,7 @@ Examples:
   ./install.sh --go                           # build from this checkout (needs go)
   ./install.sh --release                      # download the Community release binary
   ./install.sh --from-dir dist/fenpod-host    # install a locally built release binary
-  ./install.sh --bin-dir /tmp/wb --skip-host-tools
+  ./install.sh --bin-dir /tmp/fenpod-bin --skip-host-tools
   curl -fsSL https://raw.githubusercontent.com/fenpod/fenpod/main/install.sh | bash
 
 Source selection (default):
@@ -103,14 +103,14 @@ Environment:
   NO_COLOR=1                    Disable ANSI colors
   FENPOD_INSTALL_FORCE_COLOR=1  Enable colors even when stdout is not a TTY
 
-Removed (Python host is gone): --python, --pypi, --venv-only, pipx, Playwright.
+Not supported: --python, --pypi, --venv-only (they belonged to a Python host removed
+before the first public release; fenpod is a single Go binary).
 EOF
 }
 
 removed_flag() {
-  ui_err "$1 is no longer supported: the Python host (fenpod / pipx / PyPI) was removed."
-  ui_info "fenpod is a single Go binary now. Use ./install.sh (default), --go, or --release."
-  ui_info "Uninstall an old Python host with: pipx uninstall fenpod (if present)."
+  ui_err "$1 is not supported: the Python host it belonged to was removed."
+  ui_info "fenpod is a single Go binary. Use ./install.sh (default), --go, or --release."
   exit 2
 }
 
@@ -197,10 +197,25 @@ detect_goos_goarch() {
     darwin|linux) ;;
     *) return 1 ;;
   esac
+  # A terminal running under Rosetta reports x86_64 on an Apple Silicon Mac:
+  # install the native build there, the Intel build cannot run Windows VMs.
+  if [[ "${goos}" == "darwin" && "${goarch}" == "amd64" ]] &&
+    [[ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" == "1" ]]; then
+    goarch="arm64"
+  fi
   printf '%s-%s\n' "${goos}" "${goarch}"
 }
 
+# warn_unsupported_host tells Intel Mac users early that VMs will not run there.
+warn_unsupported_host() {
+  if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "x86_64" ]] &&
+    [[ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" != "1" ]]; then
+    ui_warn "Intel Macs are not supported: Fenpod runs Windows VMs on Apple Silicon Macs and on Linux (x64 or ARM64). The CLI installs, but it cannot create a VM on this Mac."
+  fi
+}
+
 print_prereq_note() {
+  warn_unsupported_host
   ui_blank
   ui_box_begin "What this installer does"
   ui_box_line "Installs: fenpod host CLI (single Go binary) -> ${DEST}"
@@ -256,6 +271,49 @@ verify_checksum() {
 FENPOD_HOME_DIR="${FENPOD_HOME:-${HOME}/.fenpod}"
 RUNTIME_INSTALLED=""
 
+# What Fenpod downloads and builds at run time (Windows ISOs, the prepared install
+# image, driver and package caches) is written under the runtime directory. That
+# directory is per version, so without this an upgrade would download everything
+# again and leave the old copies behind. Keep the data in $FENPOD_HOME/data and
+# link it into each runtime version instead.
+#
+#   persist_runtime_data RUNTIME_VERSION_DIR [fresh]
+#
+# Existing folders are moved (never overwritten); what cannot be moved because
+# the name is already taken is moved to "$FENPOD_HOME/data/.previous-<version>/<name>"
+# (outside the runtime folder, so reinstalling that version cannot delete it). With
+# "fresh" (a bundle that was just unpacked: only its own files) such leftovers are dropped.
+persist_runtime_data() {
+  local dir="$1" fresh="${2:-}" data="${FENPOD_HOME_DIR}/data"
+  local pair rel name link target entry
+  [[ -d "${dir}" ]] || return 0
+  for pair in "packages/windows-vm/iso-drop:iso-drop" "packages/windows-vm/cache:windows-vm-cache" ".cache:host-cache"; do
+    rel="${pair%%:*}"
+    name="${pair##*:}"
+    link="${dir}/${rel}"
+    target="${data}/${name}"
+    [[ -L "${link}" ]] && continue
+    mkdir -p "${target}" "$(dirname "${link}")"
+    if [[ -d "${link}" ]]; then
+      for entry in "${link}"/* "${link}"/.[!.]* "${link}"/..?*; do
+        [[ -e "${entry}" || -L "${entry}" ]] || continue
+        [[ -e "${target}/$(basename "${entry}")" ]] && continue
+        mv "${entry}" "${target}/"
+      done
+      if ! rmdir "${link}" 2>/dev/null; then
+        if [[ -n "${fresh}" ]]; then
+          rm -rf "${link}"
+        else
+          mkdir -p "${data}/.previous-$(basename "${dir}")"
+          rm -rf "${data}/.previous-$(basename "${dir}")/${name}"
+          mv "${link}" "${data}/.previous-$(basename "${dir}")/${name}"
+        fi
+      fi
+    fi
+    ln -s "${target}" "${link}"
+  done
+}
+
 # Extract a fenpod-runtime-<version>.tar.gz to $FENPOD_HOME/runtime/<version> and point
 # $FENPOD_HOME/runtime/current at it (the binary's harness-root fallback).
 install_runtime_bundle() {
@@ -278,14 +336,34 @@ install_runtime_bundle() {
     ui_err "Runtime bundle is missing packages/windows-vm/image-manifest.json"
     exit 1
   fi
+  # Rescue downloads and caches of every installed version first: a version from
+  # before this change kept them inside its own folder. The first rescued file of a
+  # name wins, so start with the version "current" points to, then newest first.
+  local other cur=""
+  [[ -L "${rt_root}/current" ]] && cur="$(readlink "${rt_root}/current")"
+  cur="${cur%/}"
+  cur="${cur##*/}"
+  for other in $( {
+    [[ -n "${cur}" && -d "${rt_root}/${cur}" ]] && echo "${cur}"
+    for other in "${rt_root}"/*/; do
+      other="${other%/}"
+      [[ -d "${other}" && ! -L "${other}" ]] || continue
+      other="${other##*/}"
+      [[ "${other}" == "${cur}" ]] || echo "${other}"
+    done | sort -t. -k1,1nr -k2,2nr -k3,3nr
+  } ); do
+    persist_runtime_data "${rt_root}/${other}"
+  done
   rm -rf "${dest}"
   mv "${stage}/fenpod-runtime-${version}" "${dest}"
   rm -rf "${stage}"
+  persist_runtime_data "${dest}" fresh
   ln -sfn "${version}" "${rt_root}/current.tmp"
   mv -Tf "${rt_root}/current.tmp" "${rt_root}/current" 2>/dev/null \
     || { rm -f "${rt_root}/current"; mv "${rt_root}/current.tmp" "${rt_root}/current"; }
   RUNTIME_INSTALLED="${dest}"
   ui_ok "Runtime ${version} -> ${rt_root}/current"
+  ui_kv "Downloads and caches" "${FENPOD_HOME_DIR}/data (kept across upgrades)"
 }
 
 # Download the Community release (binary + runtime bundle). Returns 1 when no asset is available.

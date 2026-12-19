@@ -22,6 +22,6 @@ if [[ "${FENPOD_BUILD_EDITION:-auto}" != "community" && -f "$REPO_ROOT/packages/
 fi
 
 echo "building fenpod ($EDITION) → $OUT"
-(cd "$REPO_ROOT/packages/fenpod" && CGO_ENABLED=0 go build -trimpath "${TAGS[@]}" -ldflags="-s -w ${FENPOD_PRO_INFO_URL:+-X main.ProInfoURL=$FENPOD_PRO_INFO_URL} ${FENPOD_EXTRA_LDFLAGS:-}" -o "$OUT" ./cmd/fenpod)
+(cd "$REPO_ROOT/packages/fenpod" && CGO_ENABLED=0 go build -trimpath ${TAGS[@]+"${TAGS[@]}"} -ldflags="-s -w ${FENPOD_PRO_INFO_URL:+-X main.ProInfoURL=$FENPOD_PRO_INFO_URL} ${FENPOD_EXTRA_LDFLAGS:-}" -o "$OUT" ./cmd/fenpod)
 echo "ok: $OUT"
 "$OUT" version --format json || true

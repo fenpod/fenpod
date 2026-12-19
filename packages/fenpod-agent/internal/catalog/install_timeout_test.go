@@ -50,13 +50,42 @@ func TestWithInstallTimeoutExplicit(t *testing.T) {
 	}
 }
 
-func TestWithInstallTimeoutSkippedForWinget(t *testing.T) {
-	ctx, cancel, sec := withInstallTimeout(context.Background(), "winget", InstallSpec{})
+func TestWithInstallTimeoutDefaultForPackageManagers(t *testing.T) {
+	for _, provider := range []string{"winget", "choco", "scoop", "choco_bootstrap", "scoop_bootstrap"} {
+		ctx, cancel, sec := withInstallTimeout(context.Background(), provider, InstallSpec{})
+		if sec != DefaultPackageManagerTimeoutSec {
+			t.Fatalf("%s: sec=%d want %d", provider, sec, DefaultPackageManagerTimeoutSec)
+		}
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			t.Fatalf("%s: expected a step deadline", provider)
+		}
+		want := time.Duration(DefaultPackageManagerTimeoutSec) * time.Second
+		if remain := time.Until(deadline); remain < want-10*time.Second || remain > want+10*time.Second {
+			t.Fatalf("%s: remain=%s", provider, remain)
+		}
+		cancel()
+	}
+}
+
+func TestWithInstallTimeoutExplicitForWinget(t *testing.T) {
+	ctx, cancel, sec := withInstallTimeout(context.Background(), "winget", InstallSpec{"timeout_seconds": 7200})
+	defer cancel()
+	if sec != 7200 {
+		t.Fatalf("sec=%d want 7200", sec)
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		t.Fatal("expected deadline")
+	}
+}
+
+func TestWithInstallTimeoutNoneForUnknownProvider(t *testing.T) {
+	ctx, cancel, sec := withInstallTimeout(context.Background(), "guest_script", InstallSpec{})
 	defer cancel()
 	if sec != 0 {
 		t.Fatalf("sec=%d want 0", sec)
 	}
 	if _, ok := ctx.Deadline(); ok {
-		t.Fatal("winget must not get a default step deadline")
+		t.Fatal("a provider without a default must not get a deadline")
 	}
 }

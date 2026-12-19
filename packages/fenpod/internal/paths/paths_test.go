@@ -196,3 +196,70 @@ func TestResolveHarnessRootFallsBackToInstalledRuntime(t *testing.T) {
 		t.Fatalf("env: got %q want %q", got, want)
 	}
 }
+
+func TestResolveHarnessRootUsesTheRuntimeInstalledBesideTheBinary(t *testing.T) {
+	for _, k := range []string{"FENPOD_HARNESS_ROOT", "FENPOD_REPO_ROOT", "FENPOD_ROOT"} {
+		t.Setenv(k, "")
+	}
+	home := t.TempDir()
+	t.Setenv("FENPOD_HOME", home)
+	empty := t.TempDir()
+
+	// A package layout: <prefix>/bin/fenpod and <prefix>/share/fenpod/runtime, with
+	// the binary reached through a link, as from a package manager's bin folder.
+	prefix := t.TempDir()
+	realBin := filepath.Join(prefix, "bin", "fenpod")
+	if err := os.MkdirAll(filepath.Dir(realBin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(realBin, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "fenpod")
+	if err := os.Symlink(realBin, link); err != nil {
+		t.Skipf("symlinks not available: %v", err)
+	}
+	old := executablePath
+	executablePath = func() (string, error) { return link, nil }
+	t.Cleanup(func() { executablePath = old })
+
+	if got := RuntimeBesideBinary(); got != "" {
+		t.Fatalf("no runtime installed yet, got %q", got)
+	}
+	packaged := filepath.Join(prefix, "share", "fenpod", "runtime")
+	writeRuntimeMarker(t, packaged)
+	want, _ := filepath.EvalSymlinks(packaged)
+
+	got, err := ResolveHarnessRoot(empty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+
+	// It wins over a runtime under $FENPOD_HOME, which may be of another version...
+	ver := filepath.Join(home, "runtime", "0.0.9")
+	writeRuntimeMarker(t, ver)
+	if err := os.Symlink(ver, filepath.Join(home, "runtime", "current")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = ResolveHarnessRoot(empty); got != want {
+		t.Fatalf("with an installed runtime too: got %q want %q", got, want)
+	}
+
+	// ...and loses to a checkout and to the explicit setting.
+	checkout := t.TempDir()
+	writeRuntimeMarker(t, checkout)
+	wantCheckout, _ := filepath.Abs(checkout)
+	if got, _ = ResolveHarnessRoot(checkout); got != wantCheckout {
+		t.Fatalf("checkout: got %q want %q", got, wantCheckout)
+	}
+	explicit := t.TempDir()
+	writeRuntimeMarker(t, explicit)
+	t.Setenv("FENPOD_HARNESS_ROOT", explicit)
+	wantExplicit, _ := filepath.Abs(explicit)
+	if got, _ = ResolveHarnessRoot(empty); got != wantExplicit {
+		t.Fatalf("explicit: got %q want %q", got, wantExplicit)
+	}
+}

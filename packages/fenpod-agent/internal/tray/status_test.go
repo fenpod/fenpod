@@ -92,7 +92,7 @@ func TestSummarizeDeployProgress(t *testing.T) {
 	if !v.Progress.Present || v.Progress.OverallPct != 42 || v.Progress.TaskPct != 67 {
 		t.Fatalf("progress: %+v", v.Progress)
 	}
-	if v.Progress.Phase != "guest-packages" || v.Progress.PhaseIndex != 4 || v.Progress.PhaseCount != 6 {
+	if v.Progress.Phase != "project scripts" || v.Progress.PhaseIndex != 4 || v.Progress.PhaseCount != 6 {
 		t.Fatalf("phase: %+v", v.Progress)
 	}
 	if !v.Progress.Waiting || !strings.Contains(v.Progress.TaskHint, "Waiting: reboot") {
@@ -211,7 +211,7 @@ func TestSummarizeIdleBusyOffline(t *testing.T) {
 		t.Fatalf("busy view: %+v", busy)
 	}
 	joined = strings.Join(busy.Details, "\n")
-	for _, want := range []string{"Running: fenpod.toolchain-install visual-studio - step 8/30", "Waiting on: vs_setup.exe --quiet", "Windows is busy: windows servicing"} {
+	for _, want := range []string{"Running: toolchain install visual-studio - step 8/30", "Waiting on: vs_setup.exe --quiet", "Windows is busy: windows servicing"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("busy details missing %q:\n%s", want, joined)
 		}
@@ -256,14 +256,14 @@ func TestTrackerNotifications(t *testing.T) {
 		t.Fatalf("too early: %+v", notes)
 	}
 	started := tr.Update(busy, at(6))
-	if len(started) != 1 || started[0].Title != "Started" || started[0].Body != busy.Task {
+	if len(started) != 1 || started[0].Title != "Started" || started[0].Body != taskWords(busy.Task) {
 		t.Fatalf("start: %+v", started)
 	}
 	if notes := tr.Update(busy, at(8)); len(notes) != 0 {
 		t.Fatalf("announce once: %+v", notes)
 	}
 	finished := tr.Update(idle, at(10))
-	if len(finished) != 1 || finished[0].Title != "Finished" || finished[0].Body != busy.Task {
+	if len(finished) != 1 || finished[0].Title != "Finished" || finished[0].Body != taskWords(busy.Task) {
 		t.Fatalf("finish: %+v", finished)
 	}
 	if notes := tr.Update(idle, at(12)); len(notes) != 0 {
@@ -419,13 +419,80 @@ func TestSummarizeStaleDeployFrameWithRunningTask(t *testing.T) {
 	if v.Level != LevelBusy {
 		t.Fatalf("level=%v want busy", v.Level)
 	}
-	if strings.Contains(v.Headline, "not requested") || !strings.Contains(v.Headline, "fenpod.catalog-plan") {
+	if strings.Contains(v.Headline, "not requested") || !strings.Contains(v.Headline, "software install") {
 		t.Fatalf("headline=%q", v.Headline)
 	}
 }
 
 func TestDeployTitle(t *testing.T) {
-	if deployTitle("from-scratch") != "Windows setup" || deployTitle("apply-guest") != "Software install" || deployTitle("") != "Software install" {
+	if deployTitle("from-scratch", "wait-guest") != "Windows setup" || deployTitle("apply-guest", "") != "Software install" || deployTitle("", "") != "Software install" {
 		t.Fatal("deployTitle")
+	}
+}
+
+func TestDeployTitleFollowsThePhaseOfAFromScratchRun(t *testing.T) {
+	for phase, want := range map[string]string{
+		"create-vm":         "Windows setup",
+		"wait-guest":        "Windows setup",
+		"post-setup-reboot": "Windows setup",
+		"catalog-plan":      "Software install",
+		"guest-packages":    "Software install",
+		"verify":            "Final checks",
+		"":                  "Windows setup",
+	} {
+		if got := deployTitle("from-scratch", phase); got != want {
+			t.Errorf("from-scratch, phase %q: %q, want %q", phase, got, want)
+		}
+	}
+	if got := deployTitle("apply-guest", "wait-guest"); got != "Software install" {
+		t.Errorf("apply-guest: %q", got)
+	}
+}
+
+func TestPhaseLabel(t *testing.T) {
+	if phaseLabel("catalog-plan") != "software packages" || phaseLabel("wait-guest") != "Windows Setup" {
+		t.Fatal("known phase ids are shown in words")
+	}
+	// A task label that is not a phase id (a package name) is shown as it is.
+	if phaseLabel("git") != "git" || phaseLabel("") != "" {
+		t.Fatal("other labels are unchanged")
+	}
+}
+
+func TestShortCommand(t *testing.T) {
+	cases := map[string]string{
+		`C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.26.509.0_x64__8wekyb3d8bbwe\winget.exe install --id Git.Git --silent`: "winget.exe install --id Git.Git --silent",
+		`"C:\Program Files\Git\bin\git.exe" --version`: "git.exe --version",
+		`C:\Windows\System32\msiexec.exe`:              "msiexec.exe",
+		"winget.exe install --id Git.Git":              "winget.exe install --id Git.Git",
+		"catalog step powershell-7 (winget)":           "catalog step powershell-7 (winget)",
+		"":                                             "",
+		`\\server\share\setup.exe /S`:                  "setup.exe /S",
+		"/opt/tool/run.exe --x":                        "run.exe --x",
+		"Downloading https://aka.ms/vs/17/release/vs_BuildTools.exe (35%)": "Downloading https://aka.ms/vs/17/release/vs_BuildTools.exe (35%)",
+		`cmd /c C:\Temp\setup.exe /S`:                                      `cmd /c C:\Temp\setup.exe /S`,
+		`C:\Program Files\Tool\tool.exe`:                                   "tool.exe",
+		`C:\Tools\app.exe.config is missing`:                               `C:\Tools\app.exe.config is missing`,
+		`"C:\Program Files\Git\bin\git.exe`:                                `"C:\Program Files\Git\bin\git.exe`,
+	}
+	for in, want := range cases {
+		if got := shortCommand(in); got != want {
+			t.Errorf("shortCommand(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestTaskWords(t *testing.T) {
+	cases := map[string]string{
+		"fenpod.catalog-plan":                                "software install",
+		"fenpod.toolchain-install visual-studio - step 8/30": "toolchain install visual-studio - step 8/30",
+		"fenpod.something-new":                               "fenpod.something-new",
+		"deploy":                                             "deploy",
+		"":                                                   "",
+	}
+	for in, want := range cases {
+		if got := taskWords(in); got != want {
+			t.Errorf("taskWords(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

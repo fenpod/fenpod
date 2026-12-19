@@ -34,6 +34,7 @@ func wingetInstall(ctx context.Context, install InstallSpec, log func(string), p
 	if err := ensureWingetMsStoreTrust(ctx, wingetExe, log); err != nil {
 		log("WARN: " + err.Error())
 	}
+	ensureWingetDirectDownloader(ctx, wingetExe, log)
 
 	if wingetExe == "" {
 		if pkg == "Microsoft.AppInstaller" && appInstallerPresent() {
@@ -48,7 +49,17 @@ func wingetInstall(ctx context.Context, install InstallSpec, log func(string), p
 		return StepResult{}, fmt.Errorf("winget.exe not found after App Installer bootstrap — %s", hint)
 	}
 
-	listOut, _ := exec.CommandContext(ctx, wingetExe, "list", "--id", pkg, "-e", "--disable-interactivity").CombinedOutput()
+	loadWingetInstalled(ctx, wingetExe, state, log)
+	if state.listedAsInstalled(pkg) {
+		log("winget: " + pkg + " already installed - skip")
+		progress("skipped", pkg+" already installed")
+		return StepResult{Status: "skipped", ExitCode: 0}, nil
+	}
+
+	// Without accepting the source agreements the very first winget call on a
+	// new Windows answers with the agreement text, and nothing counts as installed.
+	listOut, _ := exec.CommandContext(ctx, wingetExe, "list", "--id", pkg, "-e",
+		"--disable-interactivity", "--accept-source-agreements").CombinedOutput()
 	if strings.Contains(string(listOut), pkg) {
 		log("winget: " + pkg + " already installed - skip")
 		progress("skipped", pkg+" already installed")
@@ -66,11 +77,10 @@ func wingetInstall(ctx context.Context, install InstallSpec, log func(string), p
 	log(wingetExe + " " + strings.Join(args, " "))
 	code, err := runCmd(ctx, wingetExe, args...)
 	if !IsSuccess(code) && uint32(code) == WingetNoApplicableInstaller && wingetArgsHasScope(args) {
-		retryArgs := wingetArgsWithoutScope(args)
-		log(fmt.Sprintf("winget: exit 0x%x for %s with --scope machine — retry without scope", WingetNoApplicableInstaller, pkg))
-		progress("running", "winget retry "+pkg+" (no machine-scope installer)")
-		log(wingetExe + " " + strings.Join(retryArgs, " "))
-		code, err = runCmd(ctx, wingetExe, retryArgs...)
+		// Every installer of this package is per-user. It has to run as the person
+		// who will use it, not as the service account.
+		log(fmt.Sprintf("winget: exit 0x%x for %s with --scope machine: the package only has a per-user installer", WingetNoApplicableInstaller, pkg))
+		code, err = wingetInstallPerUser(ctx, pkg, wingetArgsWithoutScope(args), log, progress)
 	}
 	if !IsSuccess(code) {
 		if uint32(code) == WingetPinnedCertMismatch {
@@ -82,6 +92,13 @@ func wingetInstall(ctx context.Context, install InstallSpec, log func(string), p
 				log("WARN: msstore trust workaround failed: " + trustErr.Error())
 			}
 		}
+	}
+	if uint32(code) == WingetNoPackageFound {
+		return StepResult{}, fmt.Errorf("winget has no package with the id %s (exit 0x%x): check the winget_id of this package; nothing was installed", pkg, WingetNoPackageFound)
+	}
+	if uint32(code) == ExitNeededFileNotFound {
+		return StepResult{}, fmt.Errorf("winget could not start for %s: Windows did not find a file it needs (exit 0x%x). "+
+			"%s", pkg, ExitNeededFileNotFound, missingRuntimeHint(wingetPackageArch(wingetExe)))
 	}
 	if !IsSuccess(code) {
 		if IsWingetBenignExit(code) || (pkg == "Microsoft.AppInstaller" && appInstallerPresent()) {

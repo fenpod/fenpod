@@ -136,7 +136,7 @@ One command from project to ready VM: create/install Windows, then apply the gue
 - Edition: Community · ⚠️ changes VMs/host
 
 ```sh
-fenpod project-up [--project DIR] [--vm-name NAME] [--windows-iso ISO] [--plan] [--dry-run] [--vm-only] [--skip-create] [--apply-guest] [--from-scratch] [--confirm] [--format json|text]
+fenpod project-up [--project DIR] [--vm-name NAME] [--windows-iso ISO] [--plan] [--dry-run] [--vm-only] [--skip-create] [--apply-guest] [--from-scratch] [--no-saved-install] [--confirm] [--format json|text]
 ```
 
 Example:
@@ -375,12 +375,16 @@ fenpod start-vm --vm-name dev1
 
 ### `stop-vm`
 
-Shut down a VM (--force: hard stop).
+Shut Windows down cleanly, then stop the VM (--force: cut the power at once).
+
+Windows is asked to shut down through the guest agent, or with the ACPI power
+button when the agent cannot be reached. If it is still running after
+`--timeout` seconds (default 120), the VM is powered off and the command says so.
 
 - Edition: Community · ⚠️ changes VMs/host
 
 ```sh
-fenpod stop-vm [--vm-name NAME] [--project DIR] [--force] [--format json|text]
+fenpod stop-vm [--vm-name NAME] [--project DIR] [--timeout SEC] [--force] [--format json|text]
 ```
 
 Example:
@@ -793,6 +797,48 @@ Example:
 
 ```sh
 fenpod cache status
+```
+
+### `saved-installs`
+
+Installs kept so a rebuild skips Windows Setup and the software install: list or remove them.
+
+Fenpod Pro keeps a finished install at two points and starts later builds from
+the newest one that still fits:
+
+1. **Windows alone**, right after a fresh install: Windows is shut down once and a
+   copy of the disk is kept. Building the same VM again (same Windows media,
+   answer file, disk size and firmware) starts from that copy instead of running
+   Windows Setup. Kept for 30 days.
+2. **Windows with the project's software**, right after the catalog software is
+   installed on such a VM. A rebuild that asks for the same software (same
+   packages, order, arguments, scripts and copied files) starts from here; the
+   install step then only checks that everything is present. Kept for 7 days,
+   because package managers install "latest" and a copy should not carry old
+   versions for long.
+
+Each VM gets its own full copy, so removing a saved install never affects a VM.
+Two of each kind are kept; older ones are removed when a new one is saved.
+`fenpod project up --no-saved-install` ignores them and runs Windows Setup.
+
+| Variable | Purpose |
+|----------|---------|
+| `FENPOD_INSTALLED_DISK_CACHE` | `0` — never keep or reuse an install |
+| `FENPOD_SAVED_INSTALL_DIR` | Where they are kept (default `~/.fenpod/saved-installs`) |
+| `FENPOD_SAVED_INSTALL_MAX_AGE_DAYS` | How long Windows alone is reused (default **30**) |
+| `FENPOD_SAVED_SOFTWARE_MAX_AGE_DAYS` | How long Windows with software is reused (default **7**) |
+| `FENPOD_SAVED_INSTALL_KEEP` | How many of each kind are kept (default **2**) |
+
+- Edition: **Pro** · ⚠️ changes VMs/host
+
+```sh
+fenpod saved-installs list [--format json|text] | remove KEY | clear
+```
+
+Example:
+
+```sh
+fenpod saved-installs list
 ```
 
 ### `remote`

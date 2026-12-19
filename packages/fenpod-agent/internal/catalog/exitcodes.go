@@ -31,10 +31,16 @@ func IsRebootRequested(code int) bool {
 
 // Winget HRESULTs (unsigned process exit codes on Windows).
 const (
-	WingetPackageAlreadyInstalled = 0x8A150014
+	// WingetNoPackageFound: no package matches the id. For "winget install" the
+	// id is wrong or the package was withdrawn; nothing was installed.
+	WingetNoPackageFound          = 0x8A150014
+	WingetPackageAlreadyInstalled = 0x8A150061
 	WingetUpdateNotApplicable     = 0x8A15002B
 	WingetNoApplicableInstaller   = 0x8A150010
 	WingetPinnedCertMismatch      = 0x8A15005E
+	// ExitNeededFileNotFound is how Windows ends a program that cannot start
+	// because a file it needs (a DLL) was not found (STATUS_DLL_NOT_FOUND).
+	ExitNeededFileNotFound = 0xC0000135
 )
 
 // IsWingetBenignExit reports winget exit codes that mean the package is already present.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -14,6 +15,7 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/agent"
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/paths"
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/platform"
+	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/powerpolicy"
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/setup"
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/tray"
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/version"
@@ -242,6 +244,10 @@ func cmdRunService(args []string) {
 		srv.StartSetupReporter(15 * time.Second)
 		srv.StartDeployProgressPoller()
 		go keepTrayRunning(listenPort(cfg.Listen))
+		go keepGuestAwake(cfg.AllowSleep)
+		// Start sampling now, so "idle for N seconds" covers the time since boot and
+		// not only the time since the host first asked.
+		setup.InspectQuiescence()
 		log.Printf("listening on %s", cfg.Listen)
 		return http.ListenAndServe(cfg.Listen, srv.Handler())
 	}
@@ -265,6 +271,24 @@ func loadRuntime(configPath string) (agent.Config, string, error) {
 		return cfg, "", err
 	}
 	return cfg, token, nil
+}
+
+// keepGuestAwake stops a Fenpod VM from blanking its display or going to sleep while
+// nobody touches it. allowSleep (config "allowSleep": true) turns this off.
+func keepGuestAwake(allowSleep bool) {
+	if allowSleep {
+		log.Printf("power policy: left unchanged (allowSleep)")
+		return
+	}
+	res := powerpolicy.KeepAwake(context.Background())
+	switch {
+	case !res.Applied:
+		log.Printf("power policy: left unchanged: %s", res.Reason)
+	case len(res.Errors) > 0:
+		log.Printf("power policy: keep-awake applied with errors: %s", strings.Join(res.Errors, "; "))
+	default:
+		log.Printf("power policy: display, sleep and hibernation timeouts turned off (keep-awake)")
+	}
 }
 
 // listenPort extracts the port of a listen address such as "0.0.0.0:8080".

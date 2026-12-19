@@ -1,13 +1,14 @@
 # `bin/` — local artefacts (never published)
 
-This directory keeps **machine-local** outputs for the **optional Sumex example workload**. **Fenpod never distributes Sumex validator binaries** — not in git, not in release binaries. **Do not commit** the ignored subtrees; reproduce them only if you are entitled to download from Sumex.
+Everything here except this file and `wine-syswow64-extras/.gitkeep` is **gitignored** and never part of a release.
 
-| Path | Git | How to populate |
-|------|-----|-------------------|
-| **`sumex-staging/`** | ignored | **Your** Sumex **`*.exe`** downloads (example workload only): **`fenpod download-sumex`** or **`Download-SumexValidators.ps1`** → **`staging-manifest.json`**. |
-| **`*_silent_install/`** | ignored | Windows (elevated): **`packages/sumex-ref-env/Install-SumexValidators.ps1`** after staging installers — unpacks into **`bin/<product>_silent_install/`**. |
-| **`wine-syswow64-extras/`** | only **`.gitkeep`** tracked | Optional Wine extras for experimental unpack paths (see orchestrator docs). |
+| Path | Git | What it is |
+|------|-----|------------|
+| **`fenpod`**, **`fenpod-*`** | ignored | The host CLI you build from this checkout with `./scripts/build-fenpod.sh` (or `./scripts/fenpod`, which builds it on first use). |
+| **`sumex-staging/`** | ignored | Sumex example workload (**Fenpod Pro**): the Sumex `*.exe` installers **you** download under your own licence, plus `staging-manifest.json` (`fenpod sumex-staging write|verify`, Pro). |
+| **`*_silent_install/`** | ignored | Sumex example workload (**Fenpod Pro**): unpacked installers. |
+| **`wine-syswow64-extras/`** | only **`.gitkeep`** tracked | Optional DLLs for the experimental Wine image in [`packages/windows-vm/contrib/extract-installshield/`](../packages/windows-vm/contrib/extract-installshield/) (Sumex example). |
 
-Canonical instructions: [`packages/sumex-ref-env/README.md`](../packages/sumex-ref-env/README.md).
+**Fenpod never distributes Sumex validator binaries** — not in git, not in release binaries. The scripts that fill the Sumex folders belong to the Fenpod Pro pack; this repository only has a stub README for it ([`packages/sumex-ref-env`](../packages/sumex-ref-env/README.md)). See [licenses](../docs/licenses.md).
 
-**Host `fenpod` CLI:** install with [`./install.sh`](../install.sh) (see [`packaging/README.md`](../packaging/README.md); not into `bin/` — CLIs land on **`~/.local/bin`**).
+**Installed `fenpod` CLI:** [`./install.sh`](../install.sh) puts the binary on **`~/.local/bin`**, not into `bin/` (see [`packaging/README.md`](../packaging/README.md)).

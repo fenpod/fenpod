@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -42,10 +44,51 @@ $prov = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Whe
 if ($prov.Count -gt 0) { Write-Output 'yes' }
 `
 
+// resolvedWinget remembers where winget.exe was last found. Looking it up starts a
+// PowerShell process, which costs a second or two per package when repeated for
+// every step of a plan.
+var (
+	resolvedWingetMu sync.Mutex
+	resolvedWinget   string
+)
+
+// resolveWingetCommand returns the path of winget.exe ("" when it is not installed).
+// A remembered path is reused while the file still exists; an App Installer update
+// moves it, and then the lookup runs again.
 func resolveWingetCommand() string {
-	if exe := resolveWingetViaPowerShell(); exe != "" {
-		return exe
+	resolvedWingetMu.Lock()
+	defer resolvedWingetMu.Unlock()
+	if resolvedWinget != "" && fileExists(resolvedWinget) {
+		return resolvedWinget
 	}
+	resolvedWinget = lookupWingetCommand()
+	ensureWingetRuntimeOnPath(resolvedWinget)
+	return resolvedWinget
+}
+
+// ensureWingetRuntimeOnPath lets a winget.exe started by its path find the
+// Visual C++ runtime it needs (see winget_runtime.go). The agent's PATH is
+// extended once, at its end; winget and nothing else needs the folder, and
+// everything started later inherits it.
+func ensureWingetRuntimeOnPath(wingetExe string) {
+	arch := wingetPackageArch(wingetExe)
+	if arch == "" {
+		return
+	}
+	windowsApps := filepath.Join(os.Getenv("ProgramFiles"), "WindowsApps")
+	folders, _ := filepath.Glob(filepath.Join(windowsApps, wingetRuntimePackage+"_*"))
+	dir := wingetRuntimeDir(arch, folders)
+	if dir == "" {
+		return
+	}
+	if path, changed := pathWithDir(os.Getenv("PATH"), dir); changed {
+		_ = os.Setenv("PATH", path)
+	}
+}
+
+func lookupWingetCommand() string {
+	// Cheap lookups first. Asking PowerShell (last) costs about two seconds: for a
+	// service account it ends in a search through the whole WindowsApps folder.
 	if commandExists("winget.exe") {
 		path, err := exec.LookPath("winget.exe")
 		if err == nil && fileExists(path) {
@@ -58,24 +101,38 @@ func resolveWingetCommand() string {
 			return candidate
 		}
 	}
-	windir := strings.TrimSpace(os.Getenv("WINDIR"))
-	if windir == "" {
-		windir = `C:\Windows`
+	programFiles := strings.TrimSpace(os.Getenv("ProgramFiles"))
+	if programFiles == "" {
+		programFiles = `C:\Program Files`
 	}
-	patterns := []string{
-		filepath.Join(windir, "Program Files", "WindowsApps", "Microsoft.DesktopAppInstaller_*", "winget.exe"),
-		filepath.Join(windir, "Program Files", "WindowsApps", "Microsoft.DesktopAppInstaller_*_*", "winget.exe"),
-		filepath.Join(windir, "Program Files", "WindowsApps", "Microsoft.DesktopAppInstaller_*", "WinGet", "winget.exe"),
-	}
-	for _, pattern := range patterns {
+	var found []string
+	for _, pattern := range []string{
+		filepath.Join(programFiles, "WindowsApps", appInstallerPackagePrefix+"*", "winget.exe"),
+		filepath.Join(programFiles, "WindowsApps", appInstallerPackagePrefix+"*", "WinGet", "winget.exe"),
+	} {
 		matches, _ := filepath.Glob(pattern)
 		for _, match := range matches {
 			if fileExists(match) {
-				return match
+				found = append(found, match)
 			}
 		}
 	}
-	return ""
+	if exe := newestWingetExe(found, wingetArchOfThisProcess()); exe != "" {
+		return exe
+	}
+	return resolveWingetViaPowerShell()
+}
+
+// wingetArchOfThisProcess is the package architecture name of the agent's own build.
+func wingetArchOfThisProcess() string {
+	switch runtime.GOARCH {
+	case "amd64":
+		return "x64"
+	case "386":
+		return "x86"
+	default:
+		return runtime.GOARCH
+	}
 }
 
 func resolveWingetViaPowerShell() string {
@@ -91,6 +148,12 @@ func resolveWingetViaPowerShell() string {
 }
 
 func appInstallerPresent() bool {
+	// winget.exe on disk means the package is installed. Asking the package
+	// database instead (Get-AppxProvisionedPackage) opens a DISM session, which
+	// takes seconds and starts the Windows servicing stack on every plan.
+	if resolveWingetCommand() != "" {
+		return true
+	}
 	_, out, _ := runPowerShellCapture(context.Background(), psAppInstallerPresent)
 	return strings.Contains(strings.ToLower(out), "yes")
 }
@@ -244,4 +307,40 @@ func ensureWingetMsStoreTrust(ctx context.Context, wingetExe string, log func(st
 		return err
 	}
 	return os.WriteFile(marker, []byte("ok\n"), 0o644)
+}
+
+var (
+	wingetDownloaderOnce sync.Once
+)
+
+// ensureWingetDirectDownloader makes the service account's winget download
+// installers directly instead of through Delivery Optimization (see
+// wingetDirectDownloader). Once per agent run; a failure only costs speed.
+func ensureWingetDirectDownloader(ctx context.Context, wingetExe string, log func(string)) {
+	value, manage := wingetDownloaderChoice(os.Getenv("FENPOD_WINGET_DOWNLOADER"))
+	if !manage || strings.TrimSpace(wingetExe) == "" {
+		return
+	}
+	wingetDownloaderOnce.Do(func() {
+		exportCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(exportCtx, wingetExe, "settings", "export").Output()
+		if err != nil {
+			log("winget: could not read the settings location (" + err.Error() + ") — keeping the default downloader")
+			return
+		}
+		path := wingetSettingsFileFromExport(string(out))
+		if path == "" {
+			return
+		}
+		force := strings.TrimSpace(os.Getenv("FENPOD_WINGET_DOWNLOADER")) != ""
+		changed, err := applyWingetDownloader(path, value, force)
+		if err != nil {
+			log("winget: could not set the downloader in " + path + ": " + err.Error())
+			return
+		}
+		if changed {
+			log("winget: downloads use the direct downloader (" + value + ") instead of Delivery Optimization")
+		}
+	})
 }

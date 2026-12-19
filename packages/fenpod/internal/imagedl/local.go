@@ -45,6 +45,11 @@ func ListLocalISOs(extraRoots ...string) ListResult {
 	seen := map[string]bool{}
 	var isos []LocalISO
 	for _, root := range roots {
+		// A release install links these folders to a place that survives
+		// upgrades; WalkDir does not descend into a root that is a link.
+		if resolved, err := filepath.EvalSymlinks(root); err == nil {
+			root = resolved
+		}
 		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if err != nil || d == nil || d.IsDir() {
 				return nil

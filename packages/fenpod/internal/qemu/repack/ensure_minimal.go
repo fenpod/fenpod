@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/unattend"
 )
 
@@ -22,26 +23,14 @@ func EnsureMinimalRepackedInstallISO(opts Options) (*Result, error) {
 	if opts.CacheDir == "" {
 		return nil, fmt.Errorf("cache dir required")
 	}
-	if err := os.MkdirAll(opts.CacheDir, 0o755); err != nil {
+	if err := paths.MkdirAll(opts.CacheDir, 0o755); err != nil {
 		return nil, err
 	}
 
 	tree := opts.DriverTree
 	if tree == "" {
-		virtioPath := opts.VirtioISO
-		if virtioPath == "" {
-			var err error
-			virtioPath, err = EnsureVirtioISO("", opts.CacheDir)
-			if err != nil {
-				return nil, err
-			}
-			if virtioPath == "" {
-				return nil, fmt.Errorf("virtio-win.iso is required for attended install repack")
-			}
-		}
-		guestTree := filepath.Join(opts.CacheDir, "virtio-win-driver-tree")
 		var err error
-		tree, err = EnsureDriverTreeFromVirtioISO(virtioPath, guestTree)
+		tree, err = EnsureDriverTree(opts.VirtioISO, opts.CacheDir)
 		if err != nil {
 			return nil, err
 		}
@@ -61,13 +50,14 @@ func EnsureMinimalRepackedInstallISO(opts Options) (*Result, error) {
 		ProvisioningEmbedded: opts.ProvisioningStaging != "" && dirExists(opts.ProvisioningStaging),
 	}
 
-	if !opts.Force && metadataMatches(output, meta) {
-		if st, err := os.Stat(output); err == nil && st.Size() > MinRepackedISOBytes {
-			if err := verifyRepackedISOArchiveMinimal(output); err == nil {
-				return &Result{ISOPath: output, Fingerprint: fp, Cached: true, Metadata: meta}, nil
-			}
-			invalidateCache(output)
+	if stored, ok := reusableCachedISO(output, meta, opts); ok {
+		if err := verifyRepackedISOArchiveMinimal(output); err == nil {
+			return &Result{ISOPath: output, Fingerprint: fp, Cached: true, Metadata: stored}, nil
 		}
+		invalidateCache(output)
+	}
+	if meta.ProvisioningEmbedded {
+		meta.AgentToken = stagedAgentToken(opts.ProvisioningStaging)
 	}
 
 	if _, err := requireXorriso(); err != nil {

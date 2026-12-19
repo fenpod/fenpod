@@ -174,3 +174,62 @@ func TestDestroyVMRemovesDir(t *testing.T) {
 		t.Fatalf("dir still present: %v", err)
 	}
 }
+
+func TestStopVMKillsAProcessThatIgnoresTheRequest(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	vmName := "deaf-qemu"
+	vmDir := filepath.Join(home, ".fenpod", "qemu", vmName)
+	if err := os.MkdirAll(vmDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Ignores SIGTERM; "ready" tells us the trap is in place.
+	cmd := exec.Command("sh", "-c", `trap "" TERM; echo ready; while :; do sleep 1; done`)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Skip(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Skip(err)
+	}
+	pid := cmd.Process.Pid
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_, _ = cmd.Process.Wait()
+	})
+	buf := make([]byte, 16)
+	if _, err := out.Read(buf); err != nil {
+		t.Skip(err)
+	}
+	if err := os.WriteFile(PidFilePath(vmDir), []byte(strconv.Itoa(pid)+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldTerm := stopTermWait
+	stopTermWait = 300 * time.Millisecond
+	t.Cleanup(func() { stopTermWait = oldTerm })
+
+	started := time.Now()
+	if err := StopVM(vmName, false); err != nil {
+		t.Fatalf("StopVM: %v", err)
+	}
+	if took := time.Since(started); took > 10*time.Second {
+		t.Fatalf("StopVM took %s: it should return as soon as the process is gone", took)
+	}
+	if _, err := os.Stat(PidFilePath(vmDir)); !os.IsNotExist(err) {
+		t.Fatal("qemu.pid should be removed after the stop")
+	}
+}
+
+func TestWaitProcessGoneWaitsForASlowEnd(t *testing.T) {
+	cmd := exec.Command("sleep", "1")
+	if err := cmd.Start(); err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { _, _ = cmd.Process.Wait() })
+	if waitProcessGone(cmd.Process.Pid, 200*time.Millisecond) {
+		t.Fatal("the process cannot be gone after 200 ms")
+	}
+	if !waitProcessGone(cmd.Process.Pid, 10*time.Second) {
+		t.Fatal("the process ends after one second: a longer wait must see it")
+	}
+}

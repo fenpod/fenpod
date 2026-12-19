@@ -65,9 +65,16 @@ func (c Client) WaitReadyAfterRebootStable(opts WaitReadyAfterRebootOptions) (bo
 	lastProgress := time.Time{}
 	clearedStuckMarker := false
 	extendedForUptime := false
+	// fastPoll is the pace while the agent is still down, and between checks once
+	// the guest reports activity signals. The older fixed-uptime rules keep poll.
+	fastPoll := minDur(poll, env.GuestRebootFastPoll())
+	signalMode := false
 	for time.Now().Before(deadline) {
+		pause := poll
+		infoMissing := false
 		ok, detail := c.ReadyDetail(minDur(poll, 15*time.Second))
 		if !ok {
+			pause = fastPoll
 			consecutive = 0
 			if detail != "" {
 				last = detail
@@ -88,7 +95,13 @@ func (c Client) WaitReadyAfterRebootStable(opts WaitReadyAfterRebootOptions) (bo
 			// Bound Info tightly: a hung /v1/info (CBS.log lock during WU) must not
 			// burn the whole poll budget as fake uptime=0.
 			info := c.Info(minDur(poll, 3*time.Second))
-			if info == nil {
+			if info == nil && signalMode {
+				// The guest reports activity signals, so only a positive signal check
+				// counts. A missing /v1/info (often servicing holding CBS.log) is no
+				// evidence of readiness: keep the count and wait the normal interval.
+				infoMissing = true
+				last = "agent ready but /v1/info unavailable — waiting for guest activity signals"
+			} else if info == nil {
 				// /v1/info can hang or fail while /v1/ready still works. Fall back to
 				// ready stability so we do not treat a missing info as eternal uptime=0.
 				consecutive++
@@ -105,7 +118,27 @@ func (c Client) WaitReadyAfterRebootStable(opts WaitReadyAfterRebootOptions) (bo
 					uptime = info.OSUptimeSeconds
 					uptimeKind = "os"
 				}
-				if uptime < minUptimeSec {
+				if q := QuiescenceFromInfo(info); q.ActivityBased && uptimeKind == "os" && env.GuestActivitySignals() {
+					// The guest reports what it is doing: decide on that, not on a
+					// fixed uptime. The fixed gate stays as the fallback for a guest
+					// whose desktop never appears.
+					signalMode = true
+					ready, why := readyAfterRebootBySignals(q, time.Duration(uptime)*time.Second, RebootReadySignals{
+						MinUptime:       env.GuestRebootSignalMinUptime(),
+						WorkQuiet:       env.GuestRebootSignalWorkQuiet(),
+						DesktopFallback: opts.MinUptime,
+					})
+					if ready {
+						consecutive++
+						if consecutive >= stable {
+							return true, ""
+						}
+						last = fmt.Sprintf("guest ready (%d of %d checks)", consecutive, stable)
+					} else {
+						consecutive = 0
+						last = why
+					}
+				} else if uptime < minUptimeSec {
 					consecutive = 0
 					last = fmt.Sprintf(
 						"agent ready but %s uptime %ds < %ds (Windows may still be finalizing optional features)",
@@ -142,7 +175,10 @@ func (c Client) WaitReadyAfterRebootStable(opts WaitReadyAfterRebootOptions) (bo
 			opts.OnTick(time.Since(started).Round(time.Second), last)
 			lastProgress = time.Now()
 		}
-		sleep(poll)
+		if signalMode && !infoMissing {
+			pause = fastPoll
+		}
+		sleep(pause)
 	}
 	return false, last
 }
@@ -286,6 +322,16 @@ type Quiescence struct {
 	CPUBusyPercent       int
 	Busy                 []string
 	Detail               []string
+	// The fields below come from agents that tell work from load (ActivityBased).
+	ActivityBased        bool
+	Resident             []string
+	WorkQuietForSeconds  int
+	ServicingIdleSeconds int // -1: servicing has not worked since tracking began
+	// ServicingUnloadedSeconds: how long Windows has had its servicing stack
+	// unloaded; -1 while it is loaded, unknown, or the agent does not report it.
+	ServicingUnloadedSeconds int
+	TrackedForSeconds        int
+	InteractiveDesktop       bool
 }
 
 // QuiescenceFromInfo extracts quiescence from a /v1/info payload (Raw or live Info).
@@ -300,6 +346,28 @@ func QuiescenceFromInfo(info *Info) Quiescence {
 	q := Quiescence{
 		WindowsSetupComplete: raw["windowsSetupComplete"] == true,
 		Quiet:                raw["quiet"] == true,
+		ActivityBased:        raw["activityBased"] == true,
+		InteractiveDesktop:   raw["interactiveDesktop"] == true,
+		ServicingIdleSeconds: -1,
+
+		ServicingUnloadedSeconds: -1,
+	}
+	if p := intPtr(raw["servicingUnloadedSeconds"]); p != nil {
+		q.ServicingUnloadedSeconds = *p
+	}
+	if p := intPtr(raw["workQuietForSeconds"]); p != nil {
+		q.WorkQuietForSeconds = *p
+	}
+	if p := intPtr(raw["servicingIdleSeconds"]); p != nil {
+		q.ServicingIdleSeconds = *p
+	}
+	if p := intPtr(raw["trackedForSeconds"]); p != nil {
+		q.TrackedForSeconds = *p
+	}
+	if list, ok := raw["resident"].([]any); ok {
+		for _, b := range list {
+			q.Resident = append(q.Resident, fmt.Sprint(b))
+		}
 	}
 	if p := intPtr(raw["quietForSeconds"]); p != nil {
 		q.QuietForSeconds = *p
@@ -427,6 +495,22 @@ func (c Client) WaitQuietForReboot(opts WaitQuietForRebootOptions) (ok bool, det
 		}
 		info := c.Info(minDur(poll, 15*time.Second))
 		q := QuiescenceFromInfo(info)
+		if q.ActivityBased && env.GuestActivitySignals() {
+			ok, recent, why := quietForRebootBySignals(q, minQuiet, opts.AfterServicingQuiet)
+			if ok {
+				return true, why
+			}
+			servicingSeen = recent
+			lastDetail = why
+			if len(q.Detail) > 0 && len(WorkBusyReasons(q.Busy)) > 0 {
+				lastDetail = lastDetail + " | " + strings.Join(q.Detail, " | ")
+			}
+			if opts.OnTick != nil {
+				opts.OnTick(time.Since(started).Round(time.Second), []string{why}, q.Detail)
+			}
+			sleep(poll)
+			continue
+		}
 		active := ActiveBusyReasons(q.Busy)
 		if opts.OnTick != nil {
 			opts.OnTick(time.Since(started).Round(time.Second), active, q.Detail)
@@ -460,4 +544,40 @@ func (c Client) WaitQuietForReboot(opts WaitQuietForRebootOptions) (ok bool, det
 		return false, servicingUnsettledPrefix + ": " + lastDetail
 	}
 	return false, lastDetail
+}
+
+// ErrShutdownUnsupported means the guest agent has no clean-shutdown endpoint (an
+// agent older than this host). Callers fall back to the ACPI power button.
+var ErrShutdownUnsupported = fmt.Errorf("guest agent does not support shutdown")
+
+// RequestShutdown asks the guest agent to turn Windows off cleanly (a full shutdown,
+// no fast-startup hibernation). A dropped connection after the request was sent
+// counts as accepted.
+func (c Client) RequestShutdown(reason string, delaySeconds int, timeout time.Duration) error {
+	if delaySeconds <= 0 {
+		delaySeconds = 2
+	}
+	if strings.TrimSpace(reason) == "" {
+		reason = "host-shutdown"
+	}
+	if timeout <= 0 {
+		timeout = 15 * time.Second
+	}
+	code, body, err := c.request(http.MethodPost, "/v1/shutdown", map[string]any{
+		"reason":       reason,
+		"delaySeconds": delaySeconds,
+	}, true, c.timeout(timeout))
+	if err != nil {
+		if RebootRequestLikelyAccepted(err) {
+			return nil
+		}
+		return err
+	}
+	if code == http.StatusNotFound || code == http.StatusMethodNotAllowed {
+		return ErrShutdownUnsupported
+	}
+	if code < 200 || code >= 300 {
+		return fmt.Errorf("agent shutdown HTTP %d: %v", code, body)
+	}
+	return nil
 }

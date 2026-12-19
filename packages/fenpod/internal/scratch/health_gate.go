@@ -68,9 +68,12 @@ func RunPreApplyHealthGate(checks HealthChecks, sleep func(time.Duration), now f
 	if checks.Snapshot != nil {
 		snap := checks.Snapshot()
 		if !snap.ProvisioningISOReady {
-			msg := "Provisioning ISO missing on host — guest may lack SYSTEM SetupComplete. Run fenpod build-provisioning-iso or project up --from-scratch."
-			if strict {
-				errors = append(errors, msg)
+			// The standalone provisioning ISO is one of two ways to deliver SetupComplete:
+			// a repacked install ISO carries the same payload, and then no standalone ISO
+			// exists on the host. The guest check above is the authority, so a missing ISO
+			// is only reported when that check failed (as a hint for how to repair it).
+			if strict && !scOK {
+				errors = append(errors, "Provisioning ISO missing on host — to deliver SetupComplete again run fenpod build-provisioning-iso, or rebuild with project up --from-scratch.")
 			}
 		} else if snap.ProvisioningISOCurrent != nil && !*snap.ProvisioningISOCurrent {
 			refreshed := false

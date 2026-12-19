@@ -17,6 +17,7 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/project"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/provision"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/scratch"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/timing"
 )
 
 type ApplyResult struct {
@@ -29,6 +30,8 @@ type ApplyResult struct {
 	Errors         []string         `json:"errors,omitempty"`
 	PlanPath       string           `json:"plan_path,omitempty"`
 	DiagnosticPath string           `json:"diagnostic_path,omitempty"`
+	// Timings says how long each phase of the apply took.
+	Timings []timing.Phase `json:"timings,omitempty"`
 }
 
 type ApplyOptions struct {
@@ -42,6 +45,10 @@ type ApplyOptions struct {
 	SkipGate bool
 	Timeout  time.Duration
 	LogPath  string
+	// FreshInstall: this run installed Windows on the VM and nothing has changed
+	// it since, so the restart before the first apply may keep the install for
+	// later rebuilds.
+	FreshInstall bool
 }
 
 func LoadGuestCatalogPlanFile(path string) (map[string]any, error) {
@@ -77,6 +84,13 @@ func planStepCount(plan map[string]any) int {
 
 // ApplyGuestCatalogPlan runs the pre-apply health gate then fenpod.catalog-plan via the agent.
 func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
+	rec := timing.Start()
+	res := applyGuestCatalogPlan(opts, rec)
+	res.Timings = rec.Phases()
+	return res
+}
+
+func applyGuestCatalogPlan(opts ApplyOptions, rec *timing.Recorder) ApplyResult {
 	var errors []string
 	planPath := opts.PlanPath
 	plan := opts.Plan
@@ -212,6 +226,8 @@ func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
 		}
 	}
 
+	rec.Mark("Checks before the install")
+
 	// One-shot clean boot after SetupComplete so FenpodAgent starts as a normal
 	// auto-start service (avoids waiting on an accidental Windows Update reboot).
 	// Requires host vmDir for durable marker + QMP fallback; agent-only applies skip.
@@ -219,7 +235,7 @@ func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
 		if pub := deployprogress.Active(); pub != nil {
 			pub.BeginPhase(deployprogress.PhasePostSetupReboot, "post-SetupComplete reboot")
 		}
-		if err := ensurePostSetupCompleteReboot(client, opts.VMDir); err != nil {
+		if err := ensurePostInstallRestart(client, opts.VMDir, opts.FreshInstall); err != nil {
 			errors = append(errors, err.Error())
 			observability.PrintOperationFailure(observability.FailureReport{
 				Headline:             "Post-SetupComplete reboot failed",
@@ -237,6 +253,8 @@ func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
 			}
 		}
 	}
+
+	rec.Mark("Wait for Windows to settle and restart it")
 
 	if hr := harnessRoot(opts.Project); hr != "" {
 		if err := guest.StagePlanArtifacts(client, plan, hr); err != nil {
@@ -264,7 +282,7 @@ func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
 
 	timeout := opts.Timeout
 	if timeout <= 0 {
-		timeout = 3600 * time.Second
+		timeout = catalogPlanTimeout(plan)
 	}
 	progress := map[string]any{
 		"run_id":     runID,
@@ -274,6 +292,8 @@ func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
 		"step":       1,
 		"total":      1,
 	}
+	rec.Mark("Copy files to the VM")
+	defer rec.Mark("Install software")
 	if pub := deployprogress.Active(); pub != nil {
 		pub.BeginPhase(deployprogress.PhaseCatalogPlan, "running fenpod.catalog-plan")
 		// Packages install inside the plan: follow the guest's step events.
@@ -284,8 +304,10 @@ func ApplyGuestCatalogPlan(opts ApplyOptions) ApplyResult {
 	const catalogPlanInterruptAttempts = 5
 	maxRebootPasses := env.CatalogRebootPasses()
 	rebootPass := 0
+	var busyStart time.Time
 catalogPlanLoop:
 	for rebootPass = 0; rebootPass < maxRebootPasses; rebootPass++ {
+		busyStart = time.Time{} // each busy episode gets the whole plan time limit
 		for attempt := 1; attempt <= catalogPlanInterruptAttempts; attempt++ {
 			task = client.RunCatalogPlanTask(plan, agent.CatalogPlanTaskOptions{
 				LogPath:  opts.LogPath,
@@ -293,6 +315,22 @@ catalogPlanLoop:
 				RunID:    runID,
 				Progress: progress,
 			})
+			if catalogPlanOwnRunBusy(task, runID) {
+				// Our own first post is still running in the VM (older agents
+				// answer "already running" instead of attaching): wait on its
+				// own budget, bounded by the plan timeout, not the interrupt one.
+				if busyStart.IsZero() {
+					busyStart = time.Now()
+				}
+				if wait, ok := catalogPlanBusyWait(time.Since(busyStart), timeout); ok {
+					fmt.Fprintf(os.Stderr, "Catalog-plan still running in the VM (run %s); waiting %s…\n", runID, wait)
+					time.Sleep(wait)
+					attempt--
+					continue
+				}
+				break
+			}
+			busyStart = time.Time{}
 			if catalogPlanInterrupted(task) && attempt < catalogPlanInterruptAttempts {
 				fmt.Fprintf(os.Stderr,
 					"Catalog-plan interrupted (exit=%d job=%s); retry %d/%d…\n",
@@ -441,6 +479,32 @@ func catalogPlanInterrupted(task agent.TaskRunResult) bool {
 		strings.Contains(blob, "agent unreachable while job was in-flight") ||
 		strings.Contains(blob, "job was in-memory only") ||
 		strings.Contains(blob, "job not found")
+}
+
+// catalogPlanOwnRunBusy reports the agent's "already running" answer (exit 75)
+// that names this host's own run: the first post is still running in the VM, so
+// the host waits and re-posts (a current agent attaches to it) instead of failing.
+func catalogPlanOwnRunBusy(task agent.TaskRunResult, runID string) bool {
+	runID = strings.TrimSpace(runID)
+	if task.ExitCode != 75 || runID == "" {
+		return false
+	}
+	return strings.Contains(task.Error+" "+task.Stderr+" "+task.Stdout, "(run "+runID+")")
+}
+
+// catalogPlanBusyPoll is the pause between re-posts while our own run is busy.
+const catalogPlanBusyPoll = 15 * time.Second
+
+// catalogPlanBusyWait returns how long to wait before re-posting while our own
+// run is still busy in the VM, and false once the plan timeout is used up.
+func catalogPlanBusyWait(elapsed, timeout time.Duration) (time.Duration, bool) {
+	if timeout <= 0 || elapsed >= timeout {
+		return 0, false
+	}
+	if left := timeout - elapsed; left < catalogPlanBusyPoll {
+		return left, true
+	}
+	return catalogPlanBusyPoll, true
 }
 
 func waitGuestReady(client *agent.Client, timeout time.Duration) error {

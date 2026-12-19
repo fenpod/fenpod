@@ -150,3 +150,83 @@ func TestActivePublisher(t *testing.T) {
 		t.Fatalf("complete ETA must be 0, got %d", snap.ETASeconds)
 	}
 }
+
+func TestHoldKeepsProgressWhereItIs(t *testing.T) {
+	p := New("run-hold", progress.OperationFromScratch, "", "")
+	p.BeginPhase(PhaseCatalogPlan, "installing")
+	p.SetTask("git", "git", 80, progress.TaskStatusRunning, "git")
+	before := p.Snapshot()
+
+	p.Hold("save for rebuilds", "saving the VM with its software")
+	p.TickWait(30*time.Second, 30*time.Minute, "Windows is restarting")
+	held := p.Snapshot()
+	if held.Phase != PhaseCatalogPlan || held.OverallPct != before.OverallPct || held.TaskPct != 80 {
+		t.Fatalf("a hold moved the progress: before %+v, held %+v", before, held)
+	}
+	if held.TaskLabel != "save for rebuilds" || held.TaskStatus != progress.TaskStatusWaiting || held.Message != "Windows is restarting" {
+		t.Fatalf("held snapshot: %+v", held)
+	}
+
+	p.BeginPhase(PhaseVerify, "deploy finished")
+	p.Complete("done")
+	if end := p.Snapshot(); end.OverallPct != 100 || end.TaskStatus != progress.TaskStatusOK {
+		t.Fatalf("end: %+v", end)
+	}
+}
+
+func TestBeginPhaseNeverGoesBack(t *testing.T) {
+	p := New("run-back", progress.OperationFromScratch, "", "")
+	p.BeginPhase(PhaseCatalogPlan, "installing")
+	p.SetTaskPct(100, "installed")
+	before := p.Snapshot()
+
+	// A restart after the software install names the earlier restart phase.
+	p.BeginPhase(PhasePostSetupReboot, "restarting")
+	p.TickWait(time.Minute, 30*time.Minute, "Windows is restarting")
+	after := p.Snapshot()
+	if after.Phase != PhaseCatalogPlan || after.PhaseIndex != before.PhaseIndex || after.OverallPct < before.OverallPct {
+		t.Fatalf("progress went back: before %+v, after %+v", before, after)
+	}
+	if after.TaskStatus != progress.TaskStatusWaiting {
+		t.Fatalf("status: %+v", after)
+	}
+}
+
+func TestUnknownPhaseDoesNotResetTheTask(t *testing.T) {
+	// A guest-only run has no restart phase.
+	p := New("run-unknown", progress.OperationApplyGuest, "", "")
+	p.BeginPhase(PhaseCatalogPlan, "installing")
+	p.SetTaskPct(40, "working")
+	p.BeginPhase(PhasePostSetupReboot, "restarting")
+	if snap := p.Snapshot(); snap.Phase != PhaseCatalogPlan || snap.TaskPct != 40 {
+		t.Fatalf("unknown phase reset the task: %+v", snap)
+	}
+	// The same phase named again goes on where it was.
+	p.BeginPhase(PhaseCatalogPlan, "installing")
+	if snap := p.Snapshot(); snap.TaskPct != 40 || snap.TaskStatus != progress.TaskStatusWaiting && snap.TaskStatus != progress.TaskStatusRunning {
+		t.Fatalf("after the hold: %+v", snap)
+	}
+}
+
+func TestHeldTimeIsNotTimeOfThePhase(t *testing.T) {
+	p := New("run-held-time", progress.OperationApplyGuest, "", "")
+	p.BeginPhase(PhaseCatalogPlan, "installing")
+	p.mu.Lock()
+	p.phaseStart = time.Now().Add(-2 * time.Minute)
+	p.mu.Unlock()
+	p.Hold("save for rebuilds", "saving")
+	p.mu.Lock()
+	p.heldSince = time.Now().Add(-90 * time.Second) // the hold began 90 s ago
+	elapsed := p.phaseElapsedLocked()
+	p.mu.Unlock()
+	if elapsed < 25*time.Second || elapsed > 35*time.Second {
+		t.Fatalf("phase time while held = %s, want about 30s", elapsed)
+	}
+	p.BeginPhase(PhaseCatalogPlan, "installing")
+	p.mu.Lock()
+	elapsed = p.phaseElapsedLocked()
+	p.mu.Unlock()
+	if elapsed < 25*time.Second || elapsed > 40*time.Second {
+		t.Fatalf("phase time after the hold = %s, want about 30s", elapsed)
+	}
+}

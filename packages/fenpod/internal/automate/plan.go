@@ -11,7 +11,9 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/agent"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/deployprogress"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/env"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/ext"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/hardening"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/installcache"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/observability"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/prefetch"
@@ -42,6 +44,8 @@ type Step struct {
 	Status  StepStatus `json:"status"`
 	Message string     `json:"message,omitempty"`
 	Detail  string     `json:"detail,omitempty"`
+	// Seconds is how long the step ran.
+	Seconds float64 `json:"seconds,omitempty"`
 }
 
 type Result struct {
@@ -57,6 +61,12 @@ type Result struct {
 	Warnings       []string `json:"warnings,omitempty"`
 	StartedAt      string   `json:"started_at"`
 	FinishedAt     string   `json:"finished_at,omitempty"`
+	// FreshInstall: this run created the VM and ran Windows Setup on it.
+	FreshInstall bool `json:"fresh_install,omitempty"`
+	// RestoredInstall: this run created the VM from a saved Windows install.
+	RestoredInstall bool `json:"restored_install,omitempty"`
+	// RestoredSoftware: that saved install already held the project's software.
+	RestoredSoftware bool `json:"restored_software,omitempty"`
 }
 
 type Options struct {
@@ -92,6 +102,13 @@ type Options struct {
 	// Optional clock/sleep hooks for wait-guest stall tests.
 	Now   func() time.Time
 	Sleep func(time.Duration)
+	// NoSavedInstall forces Windows Setup to run even when a saved install exists.
+	NoSavedInstall bool
+	// SoftwareFingerprint identifies the software this run will install; a VM
+	// saved with exactly that software is preferred over Windows alone.
+	SoftwareFingerprint string
+	// InstalledDisks overrides the registered saved-install store (tests).
+	InstalledDisks ext.InstalledDiskCache
 }
 
 // DefaultSteps is the automate pipeline skeleton (G4.1 JSON parity surface).
@@ -221,7 +238,9 @@ func Run(opts Options) Result {
 			break
 		}
 		step.Status = StepRunning
+		stepStarted := opts.Now()
 		st, msg, err := fn(&opts, &res)
+		step.Seconds = float64(int64(opts.Now().Sub(stepStarted).Seconds()*10+0.5)) / 10
 		step.Status = st
 		step.Message = msg
 		if err != nil {
@@ -371,11 +390,21 @@ func runCreateVM(opts *Options, res *Result) (StepStatus, string, error) {
 		if spec.VMName == "" {
 			spec.VMName = opts.VMName
 		}
+		restored, withSoftware, msg, err := restoreSavedInstall(opts, spec, vmDir)
+		if err != nil {
+			return StepFailed, "", err
+		}
+		if restored {
+			res.RestoredInstall = true
+			res.RestoredSoftware = withSoftware
+			return StepOK, msg, nil
+		}
 		created, err := opts.CreateVM(spec)
 		if err != nil {
 			return StepFailed, "", err
 		}
 		res.VMDir = created.VMDir
+		res.FreshInstall = true
 		// download-image may have written agent-token before --from-scratch destroy; restore it.
 		if err := restoreAgentTokenAfterCreate(created.VMDir); err != nil {
 			return StepFailed, "", err
@@ -383,6 +412,96 @@ func runCreateVM(opts *Options, res *Result) (StepStatus, string, error) {
 		startHostPrefetch(opts)
 		return StepOK, created.Message, nil
 	}
+}
+
+// Injected for tests.
+var (
+	savedInstallWriteSpec    = qemu.WriteLaunchSpec
+	savedInstallMintGen      = qemu.MintGuestGen
+	savedInstallMarkGuest    = qemu.MarkGuestInstalled
+	savedInstallConfirmDisk  = qemu.ConfirmDiskOnlyHandoff
+	savedInstallMarkGone     = qemu.MarkInstallMediaGone
+	savedInstallRebootAction = qemu.RestoreNormalRebootAction
+)
+
+// restoreSavedInstall builds the VM from a saved Windows install instead of running
+// Windows Setup, when a store is registered and holds one for exactly this install
+// (same Windows media, answer file, first-boot files, disk size and firmware).
+// restored=false means Setup must run and vmDir holds no disk. An error means the
+// saved install was put in place but the VM could not be started from it.
+func restoreSavedInstall(opts *Options, spec qemu.CreateVmSpec, vmDir string) (restored, withSoftware bool, msg string, err error) {
+	// A VM saved with this project's software comes first; Windows alone is the
+	// fallback, and Windows Setup the last resort.
+	if sw := strings.TrimSpace(opts.SoftwareFingerprint); sw != "" {
+		restored, msg, err = restoreSavedInstallLevel(opts, spec, vmDir, sw)
+		if restored || err != nil {
+			return restored, restored, msg, err
+		}
+	}
+	restored, msg, err = restoreSavedInstallLevel(opts, spec, vmDir, "")
+	return restored, false, msg, err
+}
+
+func restoreSavedInstallLevel(opts *Options, spec qemu.CreateVmSpec, vmDir, software string) (restored bool, msg string, err error) {
+	if opts.NoSavedInstall {
+		return false, "", nil
+	}
+	store := opts.InstalledDisks
+	if store == nil {
+		store = installcache.Store()
+	}
+	if store == nil {
+		return false, "", nil
+	}
+	req, ok := installcache.RequestFor(spec, vmDir)
+	if !ok {
+		return false, "", nil
+	}
+	req.SoftwareFingerprint = software
+	got, detail, rerr := store.Restore(req)
+	if rerr != nil || !got {
+		if rerr != nil && software != "" {
+			fmt.Fprintf(os.Stderr, "Saved VM with software not used (%v)\n", rerr)
+		} else if rerr != nil {
+			fmt.Fprintf(os.Stderr, "Saved Windows install not used (%v): running Windows Setup\n", rerr)
+		}
+		// Setup needs an empty slot: no half-restored disk may stay behind.
+		_ = os.Remove(req.DiskPath)
+		return false, "", nil
+	}
+	fmt.Fprintln(os.Stderr, detail)
+	// From here the VM is an installed Windows: record how to start it, give it a
+	// new generation and its agent token, and never show it the install media.
+	if err := savedInstallWriteSpec(vmDir, spec); err != nil {
+		return false, "", fmt.Errorf("saved install: write launch spec: %w", err)
+	}
+	if _, err := savedInstallMintGen(vmDir); err != nil {
+		return false, "", fmt.Errorf("saved install: mint guest-gen: %w", err)
+	}
+	if err := provision.WriteAgentToken(vmDir, req.AgentToken); err != nil {
+		return false, "", fmt.Errorf("saved install: write agent token: %w", err)
+	}
+	if _, err := savedInstallMarkGuest(spec.VMName); err != nil {
+		return false, "", fmt.Errorf("saved install: mark guest installed: %w", err)
+	}
+	startedDir, err := opts.StartVM(spec.VMName)
+	if err != nil {
+		return false, "", fmt.Errorf("start VM from the saved Windows install: %w (set FENPOD_INSTALLED_DISK_CACHE=0 to reinstall)", err)
+	}
+	if startedDir != "" {
+		vmDir = startedDir
+	}
+	if err := savedInstallConfirmDisk(vmDir); err != nil {
+		return false, "", fmt.Errorf("saved install: VM is not booting from its disk only: %w", err)
+	}
+	if err := savedInstallMarkGone(vmDir, "saved-install"); err != nil {
+		return false, "", err
+	}
+	if err := savedInstallRebootAction(vmDir); err != nil {
+		fmt.Fprintf(os.Stderr, "WARN: restore reboot action after saved-install start: %v\n", err)
+	}
+	startHostPrefetch(opts)
+	return true, detail + " — started from disk, Windows Setup skipped", nil
 }
 
 func restoreAgentTokenAfterCreate(vmDir string) error {
@@ -401,10 +520,7 @@ func restoreAgentTokenAfterCreate(vmDir string) error {
 		if raw, err := os.ReadFile(stagingToken); err == nil {
 			tok := strings.TrimSpace(string(raw))
 			if tok != "" {
-				if err := os.MkdirAll(filepath.Join(vmDir, ".fenpod"), 0o755); err != nil {
-					return err
-				}
-				return os.WriteFile(hostToken, []byte(tok+"\n"), 0o644)
+				return provision.WriteAgentToken(vmDir, tok)
 			}
 		}
 	}
@@ -477,8 +593,19 @@ func auditExisting(opts *Options, vmDir string, state qemu.VMState) []string {
 		VMState:                string(state),
 		ProvisioningISOReady:   isoReady,
 		ProvisioningISOCurrent: isoCurrent,
+		ProvisioningEmbedded:   provisioningEmbedded(vmDir),
 		GuestPingOK:            &ping,
 	})
+}
+
+// provisioningEmbedded reports whether the VM's launch spec says the provisioning
+// payload travelled inside the repacked install ISO.
+func provisioningEmbedded(vmDir string) bool {
+	if vmDir == "" {
+		return false
+	}
+	spec, err := qemu.LoadCreateVmSpec(vmDir)
+	return err == nil && spec.ProvisioningEmbeddedInInstallISO
 }
 
 func runWaitGuest(opts *Options, res *Result) (StepStatus, string, error) {

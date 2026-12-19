@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 )
 
 // HTTPClient is injectable for tests.
@@ -32,7 +34,7 @@ func DownloadResumable(url, dest string, headers map[string]string) (DownloadRes
 	if dest == "" {
 		return DownloadResult{}, fmt.Errorf("dest path required")
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+	if err := paths.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return DownloadResult{}, err
 	}
 	part := dest + ".part"
@@ -83,7 +85,13 @@ func DownloadResumable(url, dest string, headers map[string]string) (DownloadRes
 	}
 	defer f.Close()
 
-	written, err := io.Copy(f, resp.Body)
+	progress := newProgressWriter(ProgressOut, dest, offset, expectedTotal(resp, offset))
+	var body io.Reader = resp.Body
+	if progress != nil {
+		body = io.TeeReader(resp.Body, progress)
+	}
+	written, err := io.Copy(f, body)
+	progress.done()
 	if err != nil {
 		return DownloadResult{
 			OK: false, Path: dest, BytesWritten: written, Resumed: resumed,
@@ -127,4 +135,25 @@ func DownloadResumable(url, dest string, headers map[string]string) (DownloadRes
 		StatusCode: resp.StatusCode, Implementation: "go",
 		Message: fmt.Sprintf("downloaded %s (%d bytes, resumed=%v)", dest, written, resumed),
 	}, nil
+}
+
+// expectedTotal is the full size of the file being downloaded (0 when unknown):
+// Content-Range total on a resumed request, else Content-Length.
+func expectedTotal(resp *http.Response, offset int64) int64 {
+	if resp.StatusCode == http.StatusPartialContent {
+		if cr := resp.Header.Get("Content-Range"); strings.Contains(cr, "/") {
+			parts := strings.Split(cr, "/")
+			if total, err := strconv.ParseInt(parts[len(parts)-1], 10, 64); err == nil && total > 0 {
+				return total
+			}
+		}
+		if resp.ContentLength > 0 {
+			return offset + resp.ContentLength
+		}
+		return 0
+	}
+	if resp.ContentLength > 0 {
+		return resp.ContentLength
+	}
+	return 0
 }

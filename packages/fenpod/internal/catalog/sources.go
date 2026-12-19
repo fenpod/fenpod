@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/trust"
@@ -125,6 +126,10 @@ func DefaultOfficialSource() Source {
 		Enabled:  true,
 		Priority: 0,
 		Comment:  "Default Fenpod catalog (GitHub Pages)",
+		// What this catalog says gets downloaded and run in the VM: it is only
+		// used when its signature verifies. Without one, the catalog that came
+		// with this Fenpod version is used instead.
+		RequireSignature: true,
 	}
 }
 
@@ -342,6 +347,27 @@ func verifySourceBytes(source Source, raw []byte, sidecar map[string]any) error 
 	return nil
 }
 
+// verifyCachedSource checks a cached copy of a source that requires a signature
+// against the sidecar cached beside it. A copy cached by an older version (which
+// did not require one), or altered since, fails and must be fetched again.
+// Sources without the requirement are accepted as cached.
+func verifyCachedSource(source Source, repo string) error {
+	if !source.RequireSignature {
+		return nil
+	}
+	raw, err := os.ReadFile(SourceCachePath(repo, source.Name))
+	if err != nil {
+		return loadErrorf("Source %s: %v", source.Name, err)
+	}
+	var sidecar map[string]any
+	if sb, err := os.ReadFile(SourceSignatureCachePath(repo, source.Name)); err == nil {
+		if err := json.Unmarshal(sb, &sidecar); err != nil {
+			return loadErrorf("Source %s: invalid cached signature: %v", source.Name, err)
+		}
+	}
+	return verifySourceBytes(source, raw, sidecar)
+}
+
 func loadSidecarForSource(source Source, catalogURL string, catalogRaw []byte) (map[string]any, error) {
 	sigURL := strings.TrimSpace(source.SignatureURL)
 	if sigURL == "" && catalogURL != "" {
@@ -377,7 +403,7 @@ func FetchSourceToCache(source Source, repo, workspace string) (string, error) {
 	}
 	cache := SourceCachePath(repo, source.Name)
 	sigCache := SourceSignatureCachePath(repo, source.Name)
-	if err := os.MkdirAll(filepath.Dir(cache), 0o755); err != nil {
+	if err := paths.MkdirAll(filepath.Dir(cache), 0o755); err != nil {
 		return "", err
 	}
 
@@ -385,6 +411,9 @@ func FetchSourceToCache(source Source, repo, workspace string) (string, error) {
 		skip := strings.ToLower(strings.TrimSpace(os.Getenv("FENPOD_SKIP_REMOTE_CATALOG")))
 		if skip == "1" || skip == "true" || skip == "yes" {
 			if st, err := os.Stat(cache); err == nil && !st.IsDir() {
+				if err := verifyCachedSource(source, repo); err != nil {
+					return "", err
+				}
 				return cache, nil
 			}
 			return "", loadErrorf("Source %s: remote fetch disabled and no cache at %s", source.Name, cache)
@@ -500,10 +529,13 @@ func LoadCatalogFromSources(registry SourcesRegistry, repo, workspace string, op
 			path = p
 		case opts.PreferCache && (strings.TrimSpace(src.URL) != "" || strings.TrimSpace(src.Path) != ""):
 			cache := SourceCachePath(repo, src.Name)
-			if st, err := os.Stat(cache); err == nil && !st.IsDir() {
+			if st, err := os.Stat(cache); err == nil && !st.IsDir() && verifyCachedSource(src, repo) == nil {
 				path = cache
-			} else if strings.TrimSpace(src.URL) != "" {
-				if !opts.AllowNetwork {
+			} else if strings.TrimSpace(src.URL) != "" || src.RequireSignature {
+				// No usable cache. A source that must be signed is refetched
+				// (and checked) even when it is a local path: a cached copy that
+				// does not verify against its own sidecar is never trusted.
+				if strings.TrimSpace(src.URL) != "" && !opts.AllowNetwork {
 					continue
 				}
 				p, err := FetchSourceToCache(src, repo, workspace)
@@ -615,6 +647,8 @@ func LoadMergedCatalog(opts LoadMergedOptions) (map[string]any, error) {
 	})
 	if srcErr == nil {
 		merged = fromSources
+	} else {
+		warnSourcesUnusable(srcErr)
 	}
 
 	for _, ep := range opts.ExtraPaths {
@@ -657,6 +691,21 @@ func LoadMergedCatalog(opts LoadMergedOptions) (map[string]any, error) {
 		)
 	}
 	return merged, nil
+}
+
+var warnSourcesOnce sync.Once
+
+// warnSourcesUnusable says once per run that a catalog source was left out
+// because its signature did not verify. Other failures (no network, no cache)
+// stay quiet: the local catalog is the normal fallback then.
+func warnSourcesUnusable(err error) {
+	msg := err.Error()
+	if !strings.Contains(msg, "signature") && !strings.Contains(msg, "signed catalog required") && !strings.Contains(msg, "manifest_sha256") {
+		return
+	}
+	warnSourcesOnce.Do(func() {
+		fmt.Fprintf(os.Stderr, "warning: a catalog source was not used because its signature did not verify (%s); using the catalog that came with this Fenpod version\n", msg)
+	})
 }
 
 // FormatSourcesListText renders a human-readable sources listing.

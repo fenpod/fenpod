@@ -6,6 +6,8 @@ editLink: https://github.com/fenpod/fenpod/edit/main/docs/architecture/remote-ma
 
 # Remote managed Windows host (Pro)
 
+> **Fenpod Pro feature — design note.** `fenpod remote` is not available in the Community edition; this page is kept here as the public specification of how the feature works.
+
 **Status:** draft specification — **Phase 1 controller + enroll pack landed**; secure channel and day-2 `--target remote:` are next.  
 **Edition:** **Fenpod Pro only**  
 **Related:** [editions (product)](../editions.md), [editions (architecture)](editions.md), [agent design](fenpod-guest-automation-agent-design.md), [generic projects](generic-projects.md)
@@ -367,7 +369,7 @@ Do **not** require a physical PC in CI; use a disposable QEMU guest enrolled via
 - Operator page: “Enroll an existing Windows PC (Pro)”
 - Maintainer: how to sign enroll bootstrapper
 - EULA blurb: managed host scope
-- Release: Pro drop includes `fenpod-remote-enroll-windows-amd64.exe` + `…-arm64.exe`
+- Release: the Pro release includes `fenpod-remote-enroll-windows-amd64.exe` + `…-arm64.exe`
 
 ## 15. Implementation sketch (packages)
 

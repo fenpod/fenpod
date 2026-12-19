@@ -129,7 +129,17 @@
           "winget_args": [
             "--accept-package-agreements",
             "--accept-source-agreements"
-          ]
+          ],
+          "installed_when": {
+            "registry_value": {
+              "key": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+              "name": "pv",
+              "not_in": [
+                "",
+                "0.0.0.0"
+              ]
+            }
+          }
         }
       },
       "default_version": "latest",
@@ -447,6 +457,7 @@
       "versions": {
         "latest": {
           "winget_id": "Microsoft.VisualStudio.2022.Community",
+          "timeout_seconds": 10800,
           "winget_args": [
             "--accept-package-agreements",
             "--accept-source-agreements",
@@ -467,6 +478,7 @@
       "versions": {
         "latest": {
           "winget_id": "Microsoft.VisualStudio.2022.BuildTools",
+          "timeout_seconds": 7200,
           "winget_args": [
             "--accept-package-agreements",
             "--accept-source-agreements"
@@ -537,7 +549,10 @@
           "winget_args": [
             "--accept-package-agreements",
             "--accept-source-agreements"
-          ]
+          ],
+          "installed_when": {
+            "file": "%ProgramFiles%\\WindowsApps\\Microsoft.PowerShell_*_*__8wekyb3d8bbwe\\pwsh.exe"
+          }
         }
       },
       "default_version": "latest",
@@ -554,7 +569,10 @@
           "winget_args": [
             "--accept-package-agreements",
             "--accept-source-agreements"
-          ]
+          ],
+          "installed_when": {
+            "file": "%ProgramFiles%\\WindowsApps\\Microsoft.WindowsTerminal_*_*__8wekyb3d8bbwe\\wt.exe"
+          }
         }
       },
       "default_version": "latest",

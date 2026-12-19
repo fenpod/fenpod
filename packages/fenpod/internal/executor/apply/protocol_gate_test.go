@@ -2,9 +2,11 @@ package apply
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,6 +19,15 @@ func TestMain(m *testing.M) {
 	// Most apply unit tests mock task endpoints only. Protocol gate is covered
 	// explicitly below and in soft_failure tests that restore the real checker.
 	verifyGuestProtocols = func(*agent.Client) error { return nil }
+	// The file server the apply step starts must not collide with a Fenpod run
+	// that is using the default port on this machine: take a free one.
+	if os.Getenv("FENPOD_ARTIFACT_HTTP_PORT") == "" {
+		if l, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
+			port := l.Addr().(*net.TCPAddr).Port
+			_ = l.Close()
+			_ = os.Setenv("FENPOD_ARTIFACT_HTTP_PORT", strconv.Itoa(port))
+		}
+	}
 	os.Exit(m.Run())
 }
 

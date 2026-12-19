@@ -506,3 +506,38 @@ func TestTransferProbeDisabled(t *testing.T) {
 		t.Fatalf("status=%d", resp.StatusCode)
 	}
 }
+
+func TestHostProgressReadsCountsWhatTheGuestRead(t *testing.T) {
+	progressDir := t.TempDir()
+	s := startTestServer(t, Roots{HarnessRoot: t.TempDir(), ProgressDir: progressDir})
+	base := "http://127.0.0.1:" + strconv.Itoa(s.Port())
+
+	started0, answered0, _ := HostProgressReads()
+	// Nothing published yet: the read is counted as begun, not as answered.
+	resp, err := http.Get(base + "/fenpod/progress/host-to-guest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status %d, want 404 before anything is published", resp.StatusCode)
+	}
+	started, answered, _ := HostProgressReads()
+	if started != started0+1 || answered != answered0 {
+		t.Fatalf("after a 404: started %d->%d answered %d->%d", started0, started, answered0, answered)
+	}
+
+	if err := os.WriteFile(filepath.Join(progressDir, hostToGuestJSON), []byte(`{"schema":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resp, err = http.Get(base + "/fenpod/progress/host-to-guest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	started, answered, _ = HostProgressReads()
+	if started != started0+2 || answered != started {
+		t.Fatalf("after a full read: started=%d answered=%d (began at %d)", started, answered, started0)
+	}
+}

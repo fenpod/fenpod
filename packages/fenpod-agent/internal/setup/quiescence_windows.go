@@ -3,8 +3,11 @@
 package setup
 
 import (
+	"runtime"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -41,8 +44,11 @@ var quiescenceServicingKeys = map[string]string{
 }
 
 func probeQuiescence() quiescenceSample {
-	s := quiescenceSample{setupComplete: windowsSetupComplete(), cpuBusy: cpuBusyPercent()}
-	s.busy = append(s.busy, busyProcesses()...)
+	s := quiescenceSample{setupComplete: windowsSetupComplete(), cpuBusy: cpuBusyPercent(), activityBased: true}
+	busy, resident, desktop := busyProcesses()
+	s.busy = append(s.busy, busy...)
+	s.resident = resident
+	s.desktop = desktop
 	for path, label := range quiescenceServicingKeys {
 		if k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE); err == nil {
 			k.Close()
@@ -88,29 +94,177 @@ func windowsSetupComplete() bool {
 	return err == nil && strings.EqualFold(strings.TrimSpace(state), "IMAGE_STATE_COMPLETE")
 }
 
-func busyProcesses() []string {
+// hostActivity remembers the CPU and I/O counters of lingering hosts between samples.
+// probeQuiescence runs on one goroutine (the sampler), so no lock is needed.
+var hostActivity activityTracker
+
+// busyProcesses returns the processes that mean setup, servicing, updates or scans
+// are working, the lingering hosts that are loaded but idle, and whether the Windows
+// shell runs (a user is signed in at the desktop).
+func busyProcesses() (busy, resident []string, desktop bool) {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
-		return []string{"process list unavailable"}
+		return []string{processListUnavailable}, nil, false
 	}
 	defer windows.CloseHandle(snap)
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
-	seen := map[string]bool{}
-	var out []string
+	var procs []procInfo
+	var names []string
 	for err = windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
-		name := strings.ToLower(windows.UTF16ToString(entry.ExeFile[:]))
-		label, ok := quiescenceBusyProcesses[name]
-		if !ok || seen[name] {
-			continue
-		}
-		if ambiguousSetupNames[name] && !isWindowsSetupImage(processImagePath(entry.ProcessID)) {
-			continue
-		}
-		seen[name] = true
-		out = append(out, label+" ("+name+")")
+		procs = append(procs, procInfo{pid: entry.ProcessID, parent: entry.ParentProcessID})
+		names = append(names, strings.ToLower(windows.UTF16ToString(entry.ExeFile[:])))
 	}
-	return out
+	// An msiexec with a live child (an EXE custom action, a resumed bundle) is at
+	// work even when msiexec itself is idle. Creation times are read only for the
+	// msiexec processes and their children.
+	msiexecs := map[uint32]bool{}
+	for i, p := range procs {
+		if names[i] == "msiexec.exe" {
+			msiexecs[p.pid] = true
+		}
+	}
+	if len(msiexecs) > 0 {
+		for i, p := range procs {
+			if msiexecs[p.pid] || msiexecs[p.parent] {
+				procs[i].created = processCreated(p.pid)
+			}
+		}
+	}
+	hasChild := parentsWithLiveChild(procs, msiexecs)
+	installerTxn := false
+	if len(msiexecs) > 0 {
+		installerTxn = installerTransactionActive(probeMSIExecuteMutex(), probeInstallerInProgressKey())
+	}
+	seenBusy := map[string]bool{}
+	seenResident := map[string]bool{}
+	alive := map[uint32]bool{}
+	for i, p := range procs {
+		name := names[i]
+		if name == "explorer.exe" {
+			desktop = true
+		}
+		_, known := quiescenceBusyProcesses[name]
+		if known && ambiguousSetupNames[name] && !isWindowsSetupImage(processImagePath(p.pid)) {
+			continue
+		}
+		pid := p.pid
+		active := func() bool {
+			alive[pid] = true
+			usage, measured := processUsage(pid)
+			return hostActivity.active(pid, usage, measured)
+		}
+		switch classifyProcess(name, known, installerTxn, hasChild[pid], active) {
+		case verdictBusy:
+			seenBusy[name] = true
+		case verdictResident:
+			seenResident[name] = true
+		}
+	}
+	hostActivity.forget(alive)
+	for name := range seenBusy {
+		busy = append(busy, quiescenceBusyProcesses[name]+" ("+name+")")
+	}
+	for name := range seenResident {
+		if !seenBusy[name] {
+			resident = append(resident, quiescenceBusyProcesses[name]+" ("+name+")")
+		}
+	}
+	sort.Strings(busy)
+	sort.Strings(resident)
+	return busy, resident, desktop
+}
+
+// probeMSIExecuteMutex looks at Global\_MSIExecute, which Windows Installer holds
+// for the whole of an install transaction.
+//
+// A free mutex is taken and given straight back. Ownership of a Windows mutex
+// belongs to an OS thread, so the probe runs on a goroutine locked to its own
+// thread that is never unlocked: when the goroutine ends, Go ends that thread,
+// and Windows frees any mutex the thread still owned (a release that failed
+// can never leave the Installer lock held by the agent).
+func probeMSIExecuteMutex() probeState {
+	result := make(chan probeState, 1)
+	go func() {
+		runtime.LockOSThread() // never unlocked: see above
+		result <- probeMSIExecuteMutexOnThisThread()
+	}()
+	return <-result
+}
+
+func probeMSIExecuteMutexOnThisThread() probeState {
+	name, _ := windows.UTF16PtrFromString(`Global\_MSIExecute`)
+	h, err := windows.OpenMutex(windows.SYNCHRONIZE, false, name)
+	if err == windows.ERROR_FILE_NOT_FOUND {
+		return probeAbsent
+	}
+	if err != nil {
+		return probeUnknown
+	}
+	defer windows.CloseHandle(h)
+	ev, err := windows.WaitForSingleObject(h, 0)
+	switch {
+	case err != nil:
+		return probeUnknown
+	case ev == uint32(windows.WAIT_TIMEOUT):
+		return probePresent
+	case ev == windows.WAIT_OBJECT_0 || ev == windows.WAIT_ABANDONED:
+		// Nobody held it; give it straight back.
+		if windows.ReleaseMutex(h) != nil {
+			return probeUnknown // the thread ends with the goroutine and frees it
+		}
+		return probeAbsent
+	}
+	return probeUnknown
+}
+
+// probeInstallerInProgressKey looks at the key Windows Installer creates while a
+// transaction runs.
+func probeInstallerInProgressKey() probeState {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\InProgress`, registry.QUERY_VALUE)
+	if err == nil {
+		k.Close()
+		return probePresent
+	}
+	if err == registry.ErrNotExist {
+		return probeAbsent
+	}
+	return probeUnknown
+}
+
+// processCreated returns the creation time of a process, or zero when it cannot be read.
+func processCreated(pid uint32) time.Time {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return time.Time{}
+	}
+	defer windows.CloseHandle(h)
+	var creation, exit, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(h, &creation, &exit, &kernel, &user); err != nil {
+		return time.Time{}
+	}
+	return time.Unix(0, creation.Nanoseconds())
+}
+
+// processUsage reads the cumulative CPU time and I/O volume of a process. It works on
+// protected processes too (limited query access is enough for both calls).
+func processUsage(pid uint32) (procUsage, bool) {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return procUsage{}, false
+	}
+	defer windows.CloseHandle(h)
+	var creation, exit, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(h, &creation, &exit, &kernel, &user); err != nil {
+		return procUsage{}, false
+	}
+	usage := procUsage{cpu: time.Duration(filetimeTicks(kernel)+filetimeTicks(user)) * 100}
+	var io windows.IO_COUNTERS
+	if r, _, _ := procGetProcessIoCounters.Call(uintptr(h), uintptr(unsafe.Pointer(&io))); r == 0 {
+		return procUsage{}, false
+	}
+	usage.io = io.ReadTransferCount + io.WriteTransferCount + io.OtherTransferCount
+	return usage, true
 }
 
 // Many unrelated installers are also called setup.exe (Microsoft Edge's updater among
@@ -132,10 +286,11 @@ func processImagePath(pid uint32) string {
 }
 
 var (
-	procGetSystemTimes = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetSystemTimes")
-	cpuMu              sync.Mutex
-	cpuLastIdle        uint64
-	cpuLastTotal       uint64
+	procGetSystemTimes       = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetSystemTimes")
+	procGetProcessIoCounters = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetProcessIoCounters")
+	cpuMu                    sync.Mutex
+	cpuLastIdle              uint64
+	cpuLastTotal             uint64
 )
 
 func filetimeTicks(ft windows.Filetime) uint64 {

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 )
 
 const GuestURLCatalogVersion = 1
@@ -132,7 +134,7 @@ func MaterializeGuestURLCatalogManifest(harnessRoot, workspace string, install m
 		safeID = "catalog"
 	}
 	cacheDir := filepath.Join(harnessRoot, ".cache", "fenpod", "guest-url-catalog")
-	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+	if err := paths.MkdirAll(cacheDir, 0o755); err != nil {
 		return "", "", err
 	}
 	hostPath = filepath.Join(cacheDir, safeID+".json")

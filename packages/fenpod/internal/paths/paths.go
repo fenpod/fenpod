@@ -81,6 +81,9 @@ func ResolveHarnessRoot(start string) (string, error) {
 	if found := FindHarnessRootNear(start); found != "" {
 		return found, nil
 	}
+	if packaged := RuntimeBesideBinary(); packaged != "" {
+		return packaged, nil
+	}
 	if installed := InstalledRuntimeRoot(); installed != "" {
 		return installed, nil
 	}
@@ -88,6 +91,33 @@ func ResolveHarnessRoot(start string) (string, error) {
 		"could not locate harness root (expected packages/windows-vm/image-manifest.json); " +
 			"install a release with install.sh --release or set FENPOD_HARNESS_ROOT",
 	)
+}
+
+// executablePath is os.Executable; tests replace it.
+var executablePath = os.Executable
+
+// RuntimeBesideBinary returns <dir of the binary>/../share/fenpod/runtime when it holds
+// a runtime bundle, else "". This is where a package manager (Homebrew, a distro
+// package) puts the guest assets: next to the binary they were built with, so the
+// two always match. It is looked up before the runtime that install.sh installs
+// under $FENPOD_HOME, which may be of another version.
+func RuntimeBesideBinary() string {
+	exe, err := executablePath()
+	if err != nil || exe == "" {
+		return ""
+	}
+	// The binary on PATH is usually a link into the package's own folder.
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	candidate, err := filepath.Abs(filepath.Join(filepath.Dir(exe), "..", "share", "fenpod", "runtime"))
+	if err != nil {
+		return ""
+	}
+	if _, err := os.Stat(harnessMarker(candidate)); err != nil {
+		return ""
+	}
+	return candidate
 }
 
 // InstalledRuntimeRoot returns $FENPOD_HOME/runtime/current (default ~/.fenpod/runtime/current)

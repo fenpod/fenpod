@@ -60,7 +60,7 @@ Maintainer builds: `./scripts/sync-pro-overlay.sh pull && ./scripts/release-edit
 | **Root `install.sh`** | Clone, GitHub source zip/tarball, curl one-liner | `./install.sh` or `curl …/install.sh \| bash` (checkout + Go → build from source; otherwise the GitHub Release binary; Go build from a shallow clone as last resort) |
 | **GitHub Release** | Newcomers without a Go toolchain or git | Published by `.github/workflows/release.yml` on a `v*` tag: `fenpod-<os>-<arch>` ×4 + `fenpod-runtime-<version>.tar.gz` + one `SHA256SUMS`; the installer fetches and verifies the binary and runtime (`--release`) |
 | **Local release directory** | Air-gapped hosts, testing a release build | `./install.sh --from-dir dist/fenpod-host` |
-| **Homebrew (macOS)** | Binary on PATH without cloning | `brew install --HEAD ./packaging/homebrew/fenpod-go.rb` then `fenpod setup-host --install` |
+| **Homebrew (macOS, Linux)** | Binary and guest files without keeping a clone | local tap, then `brew install --HEAD "$USER/local/fenpod-go"` (see [Homebrew](#homebrew-macos--linuxbrew)) |
 | **`fenpod setup-host --install`** | CLI already installed | Installs missing qemu/xorriso/p7zip (brew / apt / dnf / pacman) |
 
 Canonical logic stays in **`packaging/install.sh`**; root **`install.sh`** is the public entrypoint so source archives unpack with `./install.sh` at the top level.
@@ -109,7 +109,19 @@ How the binary finds its guest assets (the "harness root"), first match wins:
 
 1. `FENPOD_HARNESS_ROOT` (developers: point it at a git checkout);
 2. a checkout found by walking up from the current directory (`packages/windows-vm/image-manifest.json`);
-3. the installed runtime at `$FENPOD_HOME/runtime/current`.
+3. a runtime installed next to the binary by a package manager (`<dir of the binary>/../share/fenpod/runtime`);
+4. the installed runtime at `$FENPOD_HOME/runtime/current`.
+
+**Upgrades keep what you downloaded.** Windows ISOs, the prepared install image and the
+driver and package caches are stored in `$FENPOD_HOME/data` and linked into each runtime
+version, so installing a new version does not download or rebuild them again. The first
+upgrade from a version that kept them inside `runtime/<version>` moves them there (a file
+whose name is already taken is kept in `$FENPOD_HOME/data/.previous-<version>`; delete that
+folder once you no longer need it). To free space, empty `$FENPOD_HOME/data/*` rather than
+deleting the `data` folder itself (fenpod recreates missing folders, but older versions do not).
+Saved installs (`~/.fenpod/saved-installs`; `FENPOD_SAVED_INSTALL_DIR` overrides it) and VMs
+(`~/.fenpod/qemu`) were never inside the runtime folder and are untouched. Neither follows
+`FENPOD_HOME`: they stay under your home folder.
 
 **Before VM automation:**
 
@@ -155,18 +167,26 @@ To pin a **commit** instead of `main`, use a `raw.githubusercontent.com/.../<sha
 
 Re-running the installer replaces the binary in place (atomic rename).
 
-**Removed:** `--python`, `--pypi`, and `--venv-only` exit with a "no longer supported" error — the Python host (`fenpod` on PyPI, pipx, shared venv) was removed on 2026-11-17. If you still have it, run **`pipx uninstall fenpod`** (and `pipx uninstall sumex-ref-env`) and reinstall with **`./install.sh`**.
+**Not supported:** `--python`, `--pypi`, and `--venv-only` exit with an error. They belonged to a Python host that was removed on 2026-11-17, before the first public release; `fenpod` is a single Go binary and was never published to PyPI under this name.
 
 ---
 
 ## Homebrew (macOS / Linuxbrew)
 
+Homebrew only installs formulae from a tap (a formula file given by path is refused), so put the formula in a local tap first:
+
 ```bash
 cd /path/to/fenpod
-brew install --HEAD ./packaging/homebrew/fenpod-go.rb
+brew tap-new "$USER/local"
+cp packaging/homebrew/fenpod-go.rb "$(brew --repository "$USER/local")/Formula/"
+brew install --HEAD "$USER/local/fenpod-go"
 ```
 
-The formula builds the Community binary with Go and pulls **qemu**, **xorriso**, and **p7zip** as dependencies.
+To update later, copy the formula again and run `brew upgrade --fetch-HEAD "$USER/local/fenpod-go"`.
+
+The formula builds the Community binary with Go, installs the guest files it needs (templates, scripts, catalog and the Windows guest agent) next to it in `<prefix>/share/fenpod/runtime`, and pulls **qemu**, **xorriso**, and **p7zip** as dependencies. No clone is needed afterwards.
+
+Downloads and caches (Windows ISOs, the prepared install image) are kept in `$(brew --prefix)/var/fenpod`, so `brew upgrade` does not download them again.
 
 ---
 
@@ -181,7 +201,7 @@ The formula builds the Community binary with Go and pulls **qemu**, **xorriso**,
 FENPOD_VERSION=v0.1.0 ./scripts/release-assets.sh   # all public release assets -> dist/release/
 ```
 
-`FENPOD_HOST_IMPL=python` is rejected everywhere. Live e2e: `./scripts/e2e-qemu-local.sh`. The Microsoft ISO browser fallback drives a locally installed **Chrome/Chromium** via chromedp — **`fenpod image install-browser`** reports which browser it found (`FENPOD_CHROME_PATH` overrides); no Playwright or pip is involved. When Microsoft's bot protection rejects the automated browser, `fenpod image download <id> --interactive` opens a visible Chrome window for the user to complete the picker (Fenpod passively captures the link), and `--manual` opens the user's default browser and asks for the link to be pasted.
+Live e2e: `./scripts/e2e-qemu-local.sh`. When Microsoft's bot protection rejects the direct ISO download, `fenpod image download <id> --manual` opens your default browser and asks for the link to be pasted. **Fenpod Pro** adds a browser fallback that drives a locally installed **Chrome/Chromium** (chromedp; `FENPOD_CHROME_PATH` overrides, **`fenpod image install-browser`** reports which browser it found) and `--interactive`, a visible Chrome window where you complete the picker and Fenpod captures the link.
 
 ---
 
@@ -196,10 +216,10 @@ Install **`qemu-system-x86_64`** or **`qemu-system-aarch64`** from your distribu
 | Symptom | What to try |
 |---------|-------------|
 | `fenpod: command not found` | Add **`~/.local/bin`** (or your `--bin-dir`) to **`PATH`**. |
-| Old Python `fenpod` still first on `PATH` | **`pipx uninstall fenpod`**, remove any `~/.local/share/fenpod/venv`, then re-run **`./install.sh`**; check with **`fenpod version --format json`** (`"implementation":"go"`). |
+| Another `fenpod` is first on `PATH` | Run **`command -v fenpod`** and remove or reorder the other entry, then check with **`fenpod version --format json`** (`"implementation":"go"`). |
 | No release binary for your platform / tag | Install **Go 1.25+** and re-run (`--go`), or set **`FENPOD_RELEASE_TAG`**. |
 | `Checksum mismatch` | Re-download; if it persists, the release asset and `SHA256SUMS` disagree — report it. |
 | Remote install needs `git` | Only for the Go-build fallback — use **`--release`**, or clone and run **`./install.sh`**. |
 | `could not locate harness root` | Run from a checkout or **`export FENPOD_HARNESS_ROOT=/path/to/fenpod`**. |
 | QEMU / p7zip missing | **`fenpod setup-host --install`** or re-run **`./install.sh`**, then **`fenpod setup-host`**. |
-| `HTTP Error 404` for catalog / image-manifest URLs | Check **https://fenpod.com/** (private Pages); local **`packages/windows-vm/*.json`** and **`.cache/fenpod/`** still work offline. |
+| `HTTP Error 404` for catalog / image-manifest URLs | Check **https://fenpod.com/** is reachable; local **`packages/windows-vm/*.json`** and **`.cache/fenpod/`** still work offline. |

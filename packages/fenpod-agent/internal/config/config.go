@@ -21,6 +21,9 @@ type Config struct {
 	LogLevel         string   `json:"logLevel"`
 	ServiceName      string   `json:"serviceName"`
 	AllowedTasks     []string `json:"allowedTasks,omitempty"`
+	// AllowSleep leaves the guest's power settings alone. By default the agent
+	// keeps a Fenpod VM awake (display on, no sleep or hibernation timeout).
+	AllowSleep bool `json:"allowSleep,omitempty"`
 }
 
 // Default returns sensible defaults for local development.

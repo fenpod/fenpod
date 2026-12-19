@@ -539,6 +539,16 @@ func PostHandoffBootstrapCooldown() time.Duration {
 	return time.Duration(envInt("POST_HANDOFF_BOOTSTRAP_COOLDOWN_SEC", 180, 60)) * time.Second
 }
 
+// CatalogPlanTimeoutSec is the host's time limit for a whole catalog plan when set
+// (FENPOD_CATALOG_PLAN_TIMEOUT_SEC, at least 60); 0 means: work it out from the
+// plan's own step limits.
+func CatalogPlanTimeoutSec() int {
+	if Get("CATALOG_PLAN_TIMEOUT_SEC") == "" {
+		return 0
+	}
+	return envInt("CATALOG_PLAN_TIMEOUT_SEC", 0, 60)
+}
+
 // CatalogRebootPasses is how many times catalog-plan may exit 301 before failing.
 func CatalogRebootPasses() int {
 	return envInt("CATALOG_REBOOT_PASSES", 2, 1)
@@ -599,6 +609,38 @@ func GuestRebootReadyStablePolls() int {
 	return envInt("GUEST_REBOOT_READY_STABLE_POLLS", 3, 1)
 }
 
+// GuestActivitySignals lets the host decide "safe to restart" and "ready after a
+// restart" from what the guest agent reports it is doing (default on). Set
+// FENPOD_GUEST_ACTIVITY_SIGNALS=0 to go back to fixed waits.
+func GuestActivitySignals() bool {
+	return DefaultOn("GUEST_ACTIVITY_SIGNALS")
+}
+
+// ServicingUnloadSignal lets "Windows has unloaded its servicing stack" end the
+// wait after servicing early (default on). Set FENPOD_SERVICING_UNLOAD_SIGNAL=0
+// to always wait the full FENPOD_POST_SETUPCOMPLETE_SERVICING_QUIET_SEC.
+func ServicingUnloadSignal() bool {
+	return DefaultOn("SERVICING_UNLOAD_SIGNAL")
+}
+
+// GuestRebootSignalMinUptime is the least OS uptime before a restarted guest can be
+// called ready when it reports activity signals (default 30s).
+func GuestRebootSignalMinUptime() time.Duration {
+	return time.Duration(envInt("GUEST_REBOOT_SIGNAL_MIN_UPTIME_SEC", 30, 0)) * time.Second
+}
+
+// GuestRebootSignalWorkQuiet is how long a restarted guest must report no setup,
+// servicing or installer work before it is called ready (default 10s).
+func GuestRebootSignalWorkQuiet() time.Duration {
+	return time.Duration(envInt("GUEST_REBOOT_SIGNAL_WORK_QUIET_SEC", 10, 0)) * time.Second
+}
+
+// GuestRebootFastPoll is the poll pace while a restarted guest is still down, and
+// between readiness checks when it reports activity signals (default 3s).
+func GuestRebootFastPoll() time.Duration {
+	return time.Duration(envInt("GUEST_REBOOT_FAST_POLL_SEC", 3, 1)) * time.Second
+}
+
 func GuestRebootMinUptime() time.Duration {
 	return time.Duration(envInt("GUEST_REBOOT_MIN_UPTIME_SEC", 120, 0)) * time.Second
 }
@@ -613,6 +655,18 @@ func ServicingRebootWaitTimeout() time.Duration {
 // PostSetupCompleteRebootEnabled is a one-shot host reboot after SetupComplete
 // before guest catalog apply (default on). Clears first-boot SCM/WU dirt so the
 // agent service comes up cleanly instead of waiting on an accidental WU reboot.
+// InstalledDiskCacheEnabled reports whether a registered saved-install store may be
+// used (FENPOD_INSTALLED_DISK_CACHE, default on). Off forces Windows Setup to run.
+func InstalledDiskCacheEnabled() bool {
+	return DefaultOn("INSTALLED_DISK_CACHE")
+}
+
+// GuestShutdownTimeout is how long a clean Windows shutdown may take before the
+// caller gives up on it (FENPOD_GUEST_SHUTDOWN_TIMEOUT_SEC, default 180s, min 20s).
+func GuestShutdownTimeout() time.Duration {
+	return time.Duration(envInt("GUEST_SHUTDOWN_TIMEOUT_SEC", 180, 20)) * time.Second
+}
+
 func PostSetupCompleteRebootEnabled() bool {
 	return DefaultOn("POST_SETUPCOMPLETE_REBOOT")
 }

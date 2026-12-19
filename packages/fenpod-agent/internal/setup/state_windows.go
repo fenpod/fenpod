@@ -59,3 +59,8 @@ func queryServiceRunning(name string) bool {
 func ScheduleReboot(delaySec int) error {
 	return reboot.Schedule(delaySec)
 }
+
+// ScheduleShutdown turns Windows off (full shutdown) after delaySec.
+func ScheduleShutdown(delaySec int) error {
+	return reboot.Shutdown(delaySec)
+}

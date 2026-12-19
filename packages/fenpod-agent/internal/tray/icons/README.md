@@ -2,7 +2,7 @@
 
 Runtime copies of `docs/design/tray-icons/*.ico` for `go:embed`.
 
-Canonical design source + `generate.py` live under `docs/design/tray-icons/`.
+Canonical design source + `generate.go` live under `docs/design/tray-icons/`.
 After regenerating design assets, refresh these files:
 
 ```bash

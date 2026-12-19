@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/fenpod/fenpod/packages/fenpod/internal/env"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 )
 
 var LookPath = exec.LookPath
@@ -91,7 +92,7 @@ func MkisoArgv(staging, outputISO, volume string) ([]string, error) {
 }
 
 func RunMkiso(staging, outputISO string) error {
-	if err := os.MkdirAll(filepath.Dir(outputISO), 0o755); err != nil {
+	if err := paths.MkdirAll(filepath.Dir(outputISO), 0o755); err != nil {
 		return err
 	}
 	if err := removeExistingISO(outputISO); err != nil {

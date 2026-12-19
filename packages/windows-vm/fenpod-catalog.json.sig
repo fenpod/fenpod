@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "manifest_sha256": "796e96b372234d4bddeea023a2feededc931fc1ba3795aea71c5debd29f8016a",
+  "manifest_sha256": "ac324820f13fb4df3560632a2dc08675c650c68cce6438c0bd4e70c1f27a4030",
   "signatures": [
     {
       "key_id": "winbox-official-2026",
       "algorithm": "ed25519",
-      "value": "gd8Kgh/kaPhnhpG7tz9JmmDaKxkEV21JrI4YxVDJMBGfGjdLYtAuhqFzUdgm38MK0l+KS5HBdjZEBhye8LQfCg=="
+      "value": "u1glyjLpwOtIpF+j1+kKl0I1Q0/xhkWBhsWdwNnDT7vXAlfAY60il6VRNirR4SqYNg+AjgV1D7aLYBX1uhMIBQ=="
     }
   ]
 }

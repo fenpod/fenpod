@@ -50,4 +50,4 @@ echo "Agent e2e: FENPOD_AGENT_USE_TASKS=$FENPOD_AGENT_USE_TASKS FALLBACK=$FENPOD
 echo "Building fenpod-agent for provisioning ISO (upgrade path unchanged: guest-agent upgrade)…"
 "$REPO_ROOT/packages/fenpod-agent/scripts/build.sh"
 
-exec "$REPO_ROOT/scripts/e2e-qemu-local.sh" "${DELEGATE_ARGS[@]}"
+exec "$REPO_ROOT/scripts/e2e-qemu-local.sh" ${DELEGATE_ARGS[@]+"${DELEGATE_ARGS[@]}"}

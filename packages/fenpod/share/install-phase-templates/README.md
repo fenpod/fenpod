@@ -3,6 +3,11 @@
 Reference PNGs for template-matching install phase detection during QEMU
 Windows setup.
 
+The classifier and these templates ship in Community (the unattended install
+uses them). The `fenpod install-phase …` commands below, which capture, classify
+and record references by hand, are **Fenpod Pro**; `fenpod vm-screenshot` is in
+both editions.
+
 ## Dimensions
 
 Templates are scoped by:
@@ -25,7 +30,7 @@ Two complementary mechanisms ignore don't-care pixels:
 Capture a desktop reference with only the taskbar opaque:
 
 ```bash
-fenpod vm-screenshot fenpod-vm-arm64 --label desktop-ref
+fenpod vm-screenshot --vm-name fenpod-vm-arm64 --label desktop-ref
 fenpod install-phase capture-reference \
   --phase desktop \
   --from-screenshot ~/.fenpod/qemu/fenpod-vm-arm64/screenshots/latest.png \
@@ -40,7 +45,7 @@ opaque pixels are what the matcher uses (`alpha >= 128`).
 ## Capture a reference (full frame)
 
 ```bash
-fenpod vm-screenshot fenpod-vm-arm64 --label desktop-ref
+fenpod vm-screenshot --vm-name fenpod-vm-arm64 --label desktop-ref
 fenpod install-phase capture-reference \
   --phase desktop \
   --from-screenshot ~/.fenpod/qemu/fenpod-vm-arm64/screenshots/latest.png \

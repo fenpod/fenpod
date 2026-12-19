@@ -63,7 +63,7 @@ for pair in "${targets[@]}"; do
   out="$DIST/${name}-${goos}-${goarch}"
   echo "  $goos/$goarch → $(basename "$out")"
   CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-    go build -trimpath "${build_tags[@]}" -ldflags="$LDFLAGS" -o "$out" ./cmd/fenpod
+    go build -trimpath ${build_tags[@]+"${build_tags[@]}"} -ldflags="$LDFLAGS" -o "$out" ./cmd/fenpod
 done
 
 echo "Writing SHA-256 checksums…"
