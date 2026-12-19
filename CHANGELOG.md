@@ -12,6 +12,7 @@ Host CLI 0.1.2, guest agent 0.1.3.
 - VM size follows the project's resource profile (`runtime.resource_profile`), within what the host has.
 - `project up` ends with "Where the time went", one line per phase.
 - A software install no longer starts Windows servicing by itself: the check for winget looks for the program on disk first.
+- After a new Windows install, the wait before the first restart ends as soon as Windows has unloaded its servicing stack, which it does once no work is left (about a minute sooner than the fixed three-minute wait, which remains the fallback). `FENPOD_SERVICING_UNLOAD_SIGNAL=0` restores the fixed wait.
 - WebView2 is not installed again on Windows 11, where it is already present but hidden from winget (about 80 seconds). Packages can declare how to recognise an existing install with `installed_when`; the catalog does so for WebView2, PowerShell 7 and Windows Terminal.
 - Checking a list of winget packages that are already installed asks winget once for the whole list, not once per package, and winget itself is found without a two-second PowerShell search.
 - `project up` no longer ends with a fixed 6-second wait: it waits until the guest has read the final status, or not at all when nothing in the guest reads it. "Where the time went" now adds up to the whole run.

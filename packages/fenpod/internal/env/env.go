@@ -616,6 +616,13 @@ func GuestActivitySignals() bool {
 	return DefaultOn("GUEST_ACTIVITY_SIGNALS")
 }
 
+// ServicingUnloadSignal lets "Windows has unloaded its servicing stack" end the
+// wait after servicing early (default on). Set FENPOD_SERVICING_UNLOAD_SIGNAL=0
+// to always wait the full FENPOD_POST_SETUPCOMPLETE_SERVICING_QUIET_SEC.
+func ServicingUnloadSignal() bool {
+	return DefaultOn("SERVICING_UNLOAD_SIGNAL")
+}
+
 // GuestRebootSignalMinUptime is the least OS uptime before a restarted guest can be
 // called ready when it reports activity signals (default 30s).
 func GuestRebootSignalMinUptime() time.Duration {

@@ -320,8 +320,11 @@ type Quiescence struct {
 	Resident             []string
 	WorkQuietForSeconds  int
 	ServicingIdleSeconds int // -1: servicing has not worked since tracking began
-	TrackedForSeconds    int
-	InteractiveDesktop   bool
+	// ServicingUnloadedSeconds: how long Windows has had its servicing stack
+	// unloaded; -1 while it is loaded, unknown, or the agent does not report it.
+	ServicingUnloadedSeconds int
+	TrackedForSeconds        int
+	InteractiveDesktop       bool
 }
 
 // QuiescenceFromInfo extracts quiescence from a /v1/info payload (Raw or live Info).
@@ -339,6 +342,11 @@ func QuiescenceFromInfo(info *Info) Quiescence {
 		ActivityBased:        raw["activityBased"] == true,
 		InteractiveDesktop:   raw["interactiveDesktop"] == true,
 		ServicingIdleSeconds: -1,
+
+		ServicingUnloadedSeconds: -1,
+	}
+	if p := intPtr(raw["servicingUnloadedSeconds"]); p != nil {
+		q.ServicingUnloadedSeconds = *p
 	}
 	if p := intPtr(raw["workQuietForSeconds"]); p != nil {
 		q.WorkQuietForSeconds = *p

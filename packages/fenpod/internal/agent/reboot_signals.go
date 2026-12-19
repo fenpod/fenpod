@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/fenpod/fenpod/packages/fenpod/internal/env"
 )
 
 // Newer guest agents tell work from load: they report how long no setup, servicing
@@ -31,6 +33,15 @@ func WorkBusyReasons(busy []string) []string {
 func quietForRebootBySignals(q Quiescence, minQuiet, afterServicing time.Duration) (ok, servicingRecent bool, detail string) {
 	servicingRecent = q.ServicingIdleSeconds >= 0 &&
 		time.Duration(q.ServicingIdleSeconds)*time.Second < afterServicing
+	// afterServicing is a timer that covers the gaps between servicing bursts.
+	// Windows gives a better answer by itself: it keeps the servicing stack loaded
+	// through those gaps and unloads it when no work is left. Once it has stayed
+	// unloaded for a few samples, the timer has nothing more to wait for.
+	unloaded := false
+	if servicingRecent && env.ServicingUnloadSignal() && q.ServicingUnloadedSeconds >= 0 &&
+		time.Duration(q.ServicingUnloadedSeconds)*time.Second >= servicingUnloadedConfirm {
+		servicingRecent, unloaded = false, true
+	}
 	if work := WorkBusyReasons(q.Busy); len(work) > 0 {
 		return false, servicingRecent || windowsServicingActive(work), strings.Join(work, "; ")
 	}
@@ -42,8 +53,16 @@ func quietForRebootBySignals(q Quiescence, minQuiet, afterServicing time.Duratio
 		return false, true, fmt.Sprintf("Windows servicing last worked %ds ago (need %s)",
 			q.ServicingIdleSeconds, afterServicing)
 	}
+	if unloaded {
+		return true, false, fmt.Sprintf("no setup or installer work for %s; Windows unloaded its servicing stack %ds ago",
+			workQuiet, q.ServicingUnloadedSeconds)
+	}
 	return true, false, fmt.Sprintf("no setup, servicing or installer work for %s", workQuiet)
 }
+
+// servicingUnloadedConfirm is how long the servicing stack must have stayed
+// unloaded before that counts (three of the agent's 5-second samples).
+const servicingUnloadedConfirm = 15 * time.Second
 
 // RebootReadySignals are the thresholds for readyAfterRebootBySignals.
 type RebootReadySignals struct {

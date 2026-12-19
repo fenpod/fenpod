@@ -29,6 +29,12 @@ type Quiescence struct {
 	// ServicingIdleSeconds is how long ago Windows servicing (DISM, TiWorker,
 	// TrustedInstaller) last worked; -1 when it has not worked since tracking began.
 	ServicingIdleSeconds int `json:"servicingIdleSeconds"`
+	// ServicingUnloadedSeconds is how long Windows has had its servicing stack
+	// unloaded: no TrustedInstaller service process, no TiWorker, no DISM host.
+	// Windows keeps them loaded for about two minutes after their last work and
+	// unloads them once nothing is left to do, so this is Windows' own word that
+	// servicing is over. -1 while any of them is loaded, or when that is unknown.
+	ServicingUnloadedSeconds int `json:"servicingUnloadedSeconds"`
 	// TrackedForSeconds is how long the agent has been sampling, which bounds how far
 	// back the two counters above can see.
 	TrackedForSeconds int `json:"trackedForSeconds"`
@@ -55,12 +61,13 @@ const (
 
 // quiescenceTracker turns samples into "quiet for N seconds" (any busy sample resets).
 type quiescenceTracker struct {
-	mu             sync.Mutex
-	last           Quiescence
-	quietSince     time.Time
-	workQuietSince time.Time
-	servicingLast  time.Time // last sample with servicing at work; zero = never
-	trackingSince  time.Time
+	mu                     sync.Mutex
+	last                   Quiescence
+	quietSince             time.Time
+	workQuietSince         time.Time
+	servicingLast          time.Time // last sample with servicing at work; zero = never
+	servicingUnloadedSince time.Time // first of the latest run of samples with the servicing stack unloaded; zero = loaded or unknown
+	trackingSince          time.Time
 }
 
 func (t *quiescenceTracker) observe(s quiescenceSample, now time.Time) Quiescence {
@@ -93,6 +100,8 @@ func (t *quiescenceTracker) observe(s quiescenceSample, now time.Time) Quiescenc
 		Resident:             append([]string(nil), s.resident...),
 		InteractiveDesktop:   s.desktop,
 		ServicingIdleSeconds: -1,
+
+		ServicingUnloadedSeconds: -1,
 	}
 	if t.trackingSince.IsZero() {
 		t.trackingSince = now
@@ -103,6 +112,14 @@ func (t *quiescenceTracker) observe(s quiescenceSample, now time.Time) Quiescenc
 	}
 	if !t.servicingLast.IsZero() {
 		q.ServicingIdleSeconds = int(now.Sub(t.servicingLast).Seconds())
+	}
+	if s.activityBased && processListKnown(busy) && !servicingAtWork(busy) && !servicingAtWork(s.resident) {
+		if t.servicingUnloadedSince.IsZero() {
+			t.servicingUnloadedSince = now
+		}
+		q.ServicingUnloadedSeconds = int(now.Sub(t.servicingUnloadedSince).Seconds())
+	} else {
+		t.servicingUnloadedSince = time.Time{}
 	}
 	if len(workLabels(busy)) == 0 {
 		if t.workQuietSince.IsZero() {

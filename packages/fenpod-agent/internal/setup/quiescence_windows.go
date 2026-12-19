@@ -103,7 +103,7 @@ var hostActivity activityTracker
 func busyProcesses() (busy, resident []string, desktop bool) {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
-		return []string{"process list unavailable"}, nil, false
+		return []string{processListUnavailable}, nil, false
 	}
 	defer windows.CloseHandle(snap)
 	var entry windows.ProcessEntry32

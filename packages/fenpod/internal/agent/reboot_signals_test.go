@@ -42,12 +42,52 @@ func TestQuietForRebootBySignals(t *testing.T) {
 			Quiescence{WorkQuietForSeconds: 60, ServicingIdleSeconds: 60}, false, true, "last worked 60s ago"},
 		{"servicing worked long ago",
 			Quiescence{WorkQuietForSeconds: 400, ServicingIdleSeconds: 400}, true, false, ""},
+		// Windows unloads its servicing stack about two minutes after its last
+		// work, when nothing is left to do: no need to sit out the rest of the timer.
+		{"servicing worked two minutes ago and Windows has unloaded it",
+			Quiescence{WorkQuietForSeconds: 125, ServicingIdleSeconds: 125, ServicingUnloadedSeconds: 15}, true, false, "unloaded its servicing stack 15s ago"},
+		{"unloaded a moment ago: could be starting again",
+			Quiescence{WorkQuietForSeconds: 125, ServicingIdleSeconds: 125, ServicingUnloadedSeconds: 5}, false, true, "last worked 125s ago"},
+		{"servicing still loaded between two bursts",
+			Quiescence{WorkQuietForSeconds: 50, ServicingIdleSeconds: 50, ServicingUnloadedSeconds: -1}, false, true, "last worked 50s ago"},
+		{"unloaded, but an installer is at work",
+			Quiescence{Busy: []string{"windows installer (msiexec.exe)"}, ServicingIdleSeconds: 125, ServicingUnloadedSeconds: 60}, false, false, "msiexec"},
+		{"unloaded, but other work stopped only just now",
+			Quiescence{WorkQuietForSeconds: 10, ServicingIdleSeconds: 125, ServicingUnloadedSeconds: 60}, false, false, "need 30s"},
 	}
 	for _, tc := range cases {
+		if !strings.Contains(tc.name, "unloaded") && !strings.Contains(tc.name, "between two bursts") {
+			tc.q.ServicingUnloadedSeconds = -1 // as parsed from an agent that does not report it
+		}
 		ok, recent, detail := quietForRebootBySignals(tc.q, minQuiet, afterServicing)
 		if ok != tc.ok || recent != tc.recent || !strings.Contains(strings.ToLower(detail), strings.ToLower(tc.detailWants)) {
 			t.Errorf("%s: ok=%v recent=%v detail=%q", tc.name, ok, recent, detail)
 		}
+	}
+}
+
+func TestServicingUnloadSignalCanBeSwitchedOff(t *testing.T) {
+	q := Quiescence{WorkQuietForSeconds: 125, ServicingIdleSeconds: 125, ServicingUnloadedSeconds: 60}
+	if ok, _, _ := quietForRebootBySignals(q, 30*time.Second, 180*time.Second); !ok {
+		t.Fatal("default: the unload ends the wait")
+	}
+	t.Setenv("FENPOD_SERVICING_UNLOAD_SIGNAL", "0")
+	if ok, recent, detail := quietForRebootBySignals(q, 30*time.Second, 180*time.Second); ok || !recent {
+		t.Fatalf("switched off: the full timer applies (ok=%v recent=%v %s)", ok, recent, detail)
+	}
+}
+
+func TestQuiescenceFromInfoReadsServicingUnloaded(t *testing.T) {
+	with := &Info{Raw: map[string]any{"quiescence": map[string]any{
+		"activityBased": true, "servicingIdleSeconds": float64(125), "servicingUnloadedSeconds": float64(20),
+	}}}
+	if q := QuiescenceFromInfo(with); q.ServicingUnloadedSeconds != 20 || q.ServicingIdleSeconds != 125 {
+		t.Fatalf("got %+v", q)
+	}
+	// An agent that does not report it: unknown, never "unloaded 0s ago".
+	without := &Info{Raw: map[string]any{"quiescence": map[string]any{"activityBased": true, "servicingIdleSeconds": float64(125)}}}
+	if q := QuiescenceFromInfo(without); q.ServicingUnloadedSeconds != -1 {
+		t.Fatalf("got %+v", q)
 	}
 }
 

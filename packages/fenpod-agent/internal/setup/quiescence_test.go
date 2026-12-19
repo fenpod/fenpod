@@ -180,3 +180,55 @@ func TestInteractiveDesktopIsReported(t *testing.T) {
 		t.Fatalf("desktop flag lost: %+v", q)
 	}
 }
+
+func TestQuiescenceTrackerReportsServicingUnloaded(t *testing.T) {
+	var tr quiescenceTracker
+	t0 := time.Unix(1000, 0)
+	at := func(sec int) time.Time { return t0.Add(time.Duration(sec) * time.Second) }
+	working := quiescenceSample{setupComplete: true, cpuBusy: 3, activityBased: true,
+		busy: []string{"windows servicing (TiWorker) (tiworker.exe)"}}
+	resident := quiescenceSample{setupComplete: true, cpuBusy: 3, activityBased: true,
+		resident: []string{"windows servicing (TiWorker) (tiworker.exe)", "windows servicing (TrustedInstaller) (trustedinstaller.exe)"}}
+	gone := quiescenceSample{setupComplete: true, cpuBusy: 3, activityBased: true}
+
+	if q := tr.observe(working, at(0)); q.ServicingUnloadedSeconds != -1 {
+		t.Fatalf("servicing at work: %+v", q)
+	}
+	// Loaded but idle, as between two bursts: still loaded.
+	if q := tr.observe(resident, at(60)); q.ServicingUnloadedSeconds != -1 || q.ServicingIdleSeconds != 60 {
+		t.Fatalf("resident servicing hosts are loaded: %+v", q)
+	}
+	if q := tr.observe(gone, at(120)); q.ServicingUnloadedSeconds != 0 {
+		t.Fatalf("first sample without the hosts: %+v", q)
+	}
+	if q := tr.observe(gone, at(135)); q.ServicingUnloadedSeconds != 15 || q.ServicingIdleSeconds != 135 {
+		t.Fatalf("unloaded for 15s: %+v", q)
+	}
+	// It comes back: the count starts again from the next unload.
+	if q := tr.observe(resident, at(140)); q.ServicingUnloadedSeconds != -1 {
+		t.Fatalf("loaded again: %+v", q)
+	}
+	if q := tr.observe(gone, at(150)); q.ServicingUnloadedSeconds != 0 {
+		t.Fatalf("unloaded again: %+v", q)
+	}
+	// A DISM host counts as the servicing stack too.
+	dism := quiescenceSample{setupComplete: true, cpuBusy: 3, activityBased: true, busy: []string{"dism (dismhost.exe)"}}
+	if q := tr.observe(dism, at(155)); q.ServicingUnloadedSeconds != -1 {
+		t.Fatalf("dism host loaded: %+v", q)
+	}
+}
+
+func TestQuiescenceTrackerServicingUnloadedUnknown(t *testing.T) {
+	var tr quiescenceTracker
+	t0 := time.Unix(1000, 0)
+	// The process list could not be read: nothing is known about loaded hosts.
+	blind := quiescenceSample{setupComplete: true, cpuBusy: 3, activityBased: true, busy: []string{processListUnavailable}}
+	if q := tr.observe(blind, t0); q.ServicingUnloadedSeconds != -1 {
+		t.Fatalf("unknown process list: %+v", q)
+	}
+	// A sampler that cannot tell idle hosts from working ones says nothing either.
+	old := quiescenceSample{setupComplete: true, cpuBusy: 3}
+	if q := tr.observe(old, t0.Add(5*time.Second)); q.ServicingUnloadedSeconds != -1 {
+		t.Fatalf("presence-based sampler: %+v", q)
+	}
+}

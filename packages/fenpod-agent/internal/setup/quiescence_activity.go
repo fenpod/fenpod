@@ -100,3 +100,16 @@ func servicingAtWork(busy []string) bool {
 	}
 	return false
 }
+
+// processListUnavailable is the busy label of a sample that could not read the
+// process list: nothing can then be said about which hosts are loaded.
+const processListUnavailable = "process list unavailable"
+
+func processListKnown(busy []string) bool {
+	for _, b := range busy {
+		if b == processListUnavailable {
+			return false
+		}
+	}
+	return true
+}
