@@ -467,6 +467,13 @@ func TestShortCommand(t *testing.T) {
 		"winget.exe install --id Git.Git":              "winget.exe install --id Git.Git",
 		"catalog step powershell-7 (winget)":           "catalog step powershell-7 (winget)",
 		"":                                             "",
+		`\\server\share\setup.exe /S`:                  "setup.exe /S",
+		"/opt/tool/run.exe --x":                        "run.exe --x",
+		"Downloading https://aka.ms/vs/17/release/vs_BuildTools.exe (35%)": "Downloading https://aka.ms/vs/17/release/vs_BuildTools.exe (35%)",
+		`cmd /c C:\Temp\setup.exe /S`:                                      `cmd /c C:\Temp\setup.exe /S`,
+		`C:\Program Files\Tool\tool.exe`:                                   "tool.exe",
+		`C:\Tools\app.exe.config is missing`:                               `C:\Tools\app.exe.config is missing`,
+		`"C:\Program Files\Git\bin\git.exe`:                                `"C:\Program Files\Git\bin\git.exe`,
 	}
 	for in, want := range cases {
 		if got := shortCommand(in); got != want {

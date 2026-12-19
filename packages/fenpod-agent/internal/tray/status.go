@@ -518,20 +518,63 @@ func phaseLabel(id string) string {
 // in front of it. Text that does not start with a program path is unchanged.
 func shortCommand(s string) string {
 	s = strings.TrimSpace(s)
-	lower := strings.ToLower(s)
-	end := strings.Index(lower, ".exe")
-	if end < 0 {
+	rest := s
+	quoted := strings.HasPrefix(rest, `"`)
+	if quoted {
+		rest = rest[1:]
+	}
+	if !startsWithPath(rest) {
 		return s
 	}
-	end += len(".exe")
-	program := strings.Trim(s[:end], `"`)
-	if !strings.ContainsAny(program, `\/`) {
+	// The program ends at the closing quote or, unquoted, at the first ".exe" followed
+	// by a space or the end (an unquoted path may contain spaces: C:\Program Files).
+	var program, args string
+	if quoted {
+		i := strings.Index(rest, `"`)
+		if i < 0 {
+			return s
+		}
+		program, args = rest[:i], rest[i+1:]
+	} else {
+		end := exeEnd(rest)
+		if end < 0 {
+			return s
+		}
+		program, args = rest[:end], rest[end:]
+	}
+	if !strings.HasSuffix(strings.ToLower(program), ".exe") {
 		return s
 	}
 	if i := strings.LastIndexAny(program, `\/`); i >= 0 {
 		program = program[i+1:]
 	}
-	return strings.TrimSpace(program + " " + strings.TrimSpace(strings.TrimPrefix(s[end:], `"`)))
+	return strings.TrimSpace(program + " " + strings.TrimSpace(args))
+}
+
+// exeEnd returns the index just after the first ".exe" that ends a word, or -1.
+func exeEnd(s string) int {
+	lower := strings.ToLower(s)
+	for from := 0; ; {
+		i := strings.Index(lower[from:], ".exe")
+		if i < 0 {
+			return -1
+		}
+		end := from + i + len(".exe")
+		if end == len(s) || s[end] == ' ' {
+			return end
+		}
+		from = end
+	}
+}
+
+// startsWithPath reports whether s starts with an absolute path: a drive letter
+// (C:\), a UNC path (\\) or a slash.
+func startsWithPath(s string) bool {
+	if len(s) >= 3 && s[1] == ':' && (s[2] == '\\' || s[2] == '/') {
+		c := s[0] | 0x20
+		return c >= 'a' && c <= 'z'
+	}
+	return strings.HasPrefix(s, `\\`) || strings.HasPrefix(s, "/")
 }
 
 // taskNames are the words shown for the agent's task types.

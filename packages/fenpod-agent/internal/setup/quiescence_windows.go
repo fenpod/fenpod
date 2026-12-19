@@ -108,29 +108,57 @@ func busyProcesses() (busy, resident []string, desktop bool) {
 	defer windows.CloseHandle(snap)
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
+	var procs []procInfo
+	var names []string
+	for err = windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
+		procs = append(procs, procInfo{pid: entry.ProcessID, parent: entry.ParentProcessID})
+		names = append(names, strings.ToLower(windows.UTF16ToString(entry.ExeFile[:])))
+	}
+	// An msiexec with a live child (an EXE custom action, a resumed bundle) is at
+	// work even when msiexec itself is idle. Creation times are read only for the
+	// msiexec processes and their children.
+	msiexecs := map[uint32]bool{}
+	for i, p := range procs {
+		if names[i] == "msiexec.exe" {
+			msiexecs[p.pid] = true
+		}
+	}
+	if len(msiexecs) > 0 {
+		for i, p := range procs {
+			if msiexecs[p.pid] || msiexecs[p.parent] {
+				procs[i].created = processCreated(p.pid)
+			}
+		}
+	}
+	hasChild := parentsWithLiveChild(procs, msiexecs)
+	installerTxn := false
+	if len(msiexecs) > 0 {
+		installerTxn = installerTransactionActive(probeMSIExecuteMutex(), probeInstallerInProgressKey())
+	}
 	seenBusy := map[string]bool{}
 	seenResident := map[string]bool{}
 	alive := map[uint32]bool{}
-	for err = windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
-		name := strings.ToLower(windows.UTF16ToString(entry.ExeFile[:]))
+	for i, p := range procs {
+		name := names[i]
 		if name == "explorer.exe" {
 			desktop = true
 		}
-		if _, ok := quiescenceBusyProcesses[name]; !ok {
+		_, known := quiescenceBusyProcesses[name]
+		if known && ambiguousSetupNames[name] && !isWindowsSetupImage(processImagePath(p.pid)) {
 			continue
 		}
-		if ambiguousSetupNames[name] && !isWindowsSetupImage(processImagePath(entry.ProcessID)) {
-			continue
+		pid := p.pid
+		active := func() bool {
+			alive[pid] = true
+			usage, measured := processUsage(pid)
+			return hostActivity.active(pid, usage, measured)
 		}
-		if lingeringHostProcesses[name] {
-			alive[entry.ProcessID] = true
-			usage, measured := processUsage(entry.ProcessID)
-			if !hostActivity.active(entry.ProcessID, usage, measured) {
-				seenResident[name] = true
-				continue
-			}
+		switch classifyProcess(name, known, installerTxn, hasChild[pid], active) {
+		case verdictBusy:
+			seenBusy[name] = true
+		case verdictResident:
+			seenResident[name] = true
 		}
-		seenBusy[name] = true
 	}
 	hostActivity.forget(alive)
 	for name := range seenBusy {
@@ -144,6 +172,60 @@ func busyProcesses() (busy, resident []string, desktop bool) {
 	sort.Strings(busy)
 	sort.Strings(resident)
 	return busy, resident, desktop
+}
+
+// probeMSIExecuteMutex looks at Global\_MSIExecute, which Windows Installer holds
+// for the whole of an install transaction.
+func probeMSIExecuteMutex() probeState {
+	name, _ := windows.UTF16PtrFromString(`Global\_MSIExecute`)
+	h, err := windows.OpenMutex(windows.SYNCHRONIZE, false, name)
+	if err == windows.ERROR_FILE_NOT_FOUND {
+		return probeAbsent
+	}
+	if err != nil {
+		return probeUnknown
+	}
+	defer windows.CloseHandle(h)
+	ev, err := windows.WaitForSingleObject(h, 0)
+	switch {
+	case err != nil:
+		return probeUnknown
+	case ev == uint32(windows.WAIT_TIMEOUT):
+		return probePresent
+	case ev == windows.WAIT_OBJECT_0 || ev == windows.WAIT_ABANDONED:
+		// Nobody held it; give it straight back.
+		windows.ReleaseMutex(h)
+		return probeAbsent
+	}
+	return probeUnknown
+}
+
+// probeInstallerInProgressKey looks at the key Windows Installer creates while a
+// transaction runs.
+func probeInstallerInProgressKey() probeState {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\InProgress`, registry.QUERY_VALUE)
+	if err == nil {
+		k.Close()
+		return probePresent
+	}
+	if err == registry.ErrNotExist {
+		return probeAbsent
+	}
+	return probeUnknown
+}
+
+// processCreated returns the creation time of a process, or zero when it cannot be read.
+func processCreated(pid uint32) time.Time {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return time.Time{}
+	}
+	defer windows.CloseHandle(h)
+	var creation, exit, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(h, &creation, &exit, &kernel, &user); err != nil {
+		return time.Time{}
+	}
+	return time.Unix(0, creation.Nanoseconds())
 }
 
 // processUsage reads the cumulative CPU time and I/O volume of a process. It works on
