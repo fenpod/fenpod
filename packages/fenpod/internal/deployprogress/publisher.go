@@ -29,6 +29,7 @@ type Publisher struct {
 	taskStatus  string
 	message     string
 	phaseStart  time.Time
+	heldSince   time.Time // set while a side step holds the progress where it is (see Hold)
 	history     progress.History
 	historyPath string
 	logOnce     sync.Once
@@ -127,9 +128,14 @@ func (p *Publisher) BeginPhase(phaseID, message string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	idx := p.indexOf(phaseID)
-	if idx < 0 {
-		idx = p.phaseIdx
+	if idx < 0 || idx < p.phaseIdx {
+		// A phase this operation does not have, or one that is already behind us
+		// (a restart after the software install): show it without moving back.
+		p.holdLocked(phaseID, message)
+		p.publishLocked()
+		return
 	}
+	p.endHoldLocked()
 	same := !p.phaseStart.IsZero() && idx == p.phaseIdx && idx >= 0 && idx < len(p.phases) && p.phases[idx].ID == phaseID
 	if !same {
 		p.finishPhaseLocked(true)
@@ -144,6 +150,57 @@ func (p *Publisher) BeginPhase(phaseID, message string) {
 	p.publishLocked()
 }
 
+// Hold shows a side step (label, message) as waiting without moving the
+// progress: phase and percentages stay where they are until the next phase,
+// task update or end of the run. Use it for work that belongs to no phase of
+// its own, such as saving the VM after the software install. TickWait changes
+// only the message while a hold lasts, and the held time does not count as
+// time of the phase.
+func (p *Publisher) Hold(label, message string) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.holdLocked(label, message)
+	p.publishLocked()
+}
+
+func (p *Publisher) holdLocked(label, message string) {
+	if p.heldSince.IsZero() {
+		p.heldSince = time.Now()
+	}
+	if label != "" {
+		p.taskLabel = label
+	}
+	p.taskStatus = progress.TaskStatusWaiting
+	if message != "" {
+		p.message = message
+	}
+}
+
+// endHoldLocked ends a hold and takes its time out of the running phase.
+func (p *Publisher) endHoldLocked() {
+	if p.heldSince.IsZero() {
+		return
+	}
+	if !p.phaseStart.IsZero() {
+		p.phaseStart = p.phaseStart.Add(time.Since(p.heldSince))
+	}
+	p.heldSince = time.Time{}
+}
+
+// phaseElapsedLocked is the time spent in the running phase, holds left out.
+func (p *Publisher) phaseElapsedLocked() time.Duration {
+	if p.phaseStart.IsZero() {
+		return 0
+	}
+	if !p.heldSince.IsZero() {
+		return p.heldSince.Sub(p.phaseStart)
+	}
+	return time.Since(p.phaseStart)
+}
+
 // SetTask updates the current task label/id and optional percent.
 func (p *Publisher) SetTask(taskID, label string, taskPct int, status, message string) {
 	if p == nil {
@@ -151,6 +208,7 @@ func (p *Publisher) SetTask(taskID, label string, taskPct int, status, message s
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.endHoldLocked()
 	if taskID != "" {
 		p.taskID = taskID
 	}
@@ -174,6 +232,7 @@ func (p *Publisher) SetTaskPct(taskPct int, message string) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.endHoldLocked()
 	p.taskPct = progress.ClampPct(taskPct)
 	if message != "" {
 		p.message = message
@@ -198,7 +257,9 @@ func (p *Publisher) TickWait(elapsed, budget time.Duration, message string) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.taskPct = progress.ClampPct(pct)
+	if p.heldSince.IsZero() {
+		p.taskPct = progress.ClampPct(pct)
+	}
 	p.taskStatus = progress.TaskStatusWaiting
 	if message != "" {
 		p.message = message
@@ -215,6 +276,7 @@ func (p *Publisher) Complete(message string) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.endHoldLocked()
 	p.finishPhaseLocked(true)
 	if len(p.phases) > 0 {
 		p.phaseIdx = len(p.phases) - 1
@@ -239,6 +301,7 @@ func (p *Publisher) Fail(message string) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.endHoldLocked()
 	p.finishPhaseLocked(false)
 	p.taskStatus = progress.TaskStatusError
 	if message != "" {
@@ -296,7 +359,7 @@ func (p *Publisher) timingLocked(phaseID string) (elapsedSec, etaSec int) {
 	if p.phaseStart.IsZero() || phaseID == "" {
 		return 0, 0
 	}
-	elapsed := time.Since(p.phaseStart)
+	elapsed := p.phaseElapsedLocked()
 	pending := make([]string, 0, len(p.phases))
 	for i := p.phaseIdx + 1; i < len(p.phases); i++ {
 		pending = append(pending, "phase:"+p.phases[i].ID)

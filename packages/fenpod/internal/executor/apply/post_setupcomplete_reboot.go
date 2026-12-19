@@ -219,6 +219,10 @@ func saveInstallDuringRestart(vmDir, marker string, issuedAt time.Time) (handled
 type saveStep struct {
 	announce, phase, what string
 	beforeSave            func() error
+	// hold names the step for a save that belongs to no phase of its own (after
+	// the software install): the progress stays where it is instead of going
+	// back to the first restart.
+	hold string
 }
 
 // stopSaveStart shuts Windows down cleanly, hands the disk to the store and
@@ -228,7 +232,11 @@ type saveStep struct {
 func stopSaveStart(vmDir string, req ext.InstalledDiskRequest, store ext.InstalledDiskCache, step saveStep) (handled bool, err error) {
 	fmt.Fprintln(os.Stderr, step.announce)
 	if pub := deployprogress.Active(); pub != nil {
-		pub.BeginPhase(deployprogress.PhasePostSetupReboot, step.phase)
+		if step.hold != "" {
+			pub.Hold(step.hold, step.phase)
+		} else {
+			pub.BeginPhase(deployprogress.PhasePostSetupReboot, step.phase)
+		}
 	}
 	if _, gerr := postSetupGracefulStop(req.VMName, vmstop.Options{Timeout: env.GuestShutdownTimeout()}); gerr != nil {
 		if _, state, ierr := postSetupInspectVM(req.VMName); ierr != nil || state == qemu.VMRunning {
@@ -298,6 +306,7 @@ func SaveInstalledSoftware(vmDir, softwareFingerprint string) (saved bool, err e
 		announce: "Saving this VM with its software installed, so the next rebuild can start from here: shutting Windows down…",
 		phase:    "saving the VM with its software (clean shutdown)",
 		what:     "VM with its software",
+		hold:     "save for rebuilds",
 	})
 	if err != nil || !handled {
 		return false, err
@@ -383,7 +392,7 @@ func waitGuestAfterPostSetupCompleteReboot(client *agent.Client, vmDir string) e
 		opts.OnTick = func(_ time.Duration, detail string) {
 			elapsed := time.Since(started).Round(time.Second)
 			if pub := deployprogress.Active(); pub != nil {
-				pub.TickWait(elapsed, budget, "after reboot: "+detail)
+				pub.TickWait(elapsed, budget, restartWaitMessage(detail))
 			}
 			fmt.Fprintf(os.Stderr, "  still waiting after post-SetupComplete reboot (%s): %s\n", elapsed, detail)
 			if strings.TrimSpace(vmDir) == "" || unfrozeOnce.Load() {
@@ -532,4 +541,15 @@ func writePostSetupCompleteRebootMarker(path, issuedAt string, completedAt time.
 		return err
 	}
 	return os.WriteFile(path, append(raw, '\n'), 0o644)
+}
+
+// restartWaitMessage words a wait for the guest after a restart for the status
+// shown in the guest: a request that failed because Windows is not up yet is
+// "Windows is restarting", not the request's error text.
+func restartWaitMessage(detail string) string {
+	detail = strings.TrimSpace(detail)
+	if detail == "" || strings.Contains(detail, "http://") || strings.Contains(detail, "agent not ready") {
+		return "Windows is restarting"
+	}
+	return detail
 }

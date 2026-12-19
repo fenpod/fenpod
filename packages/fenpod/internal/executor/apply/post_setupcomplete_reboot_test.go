@@ -567,3 +567,18 @@ func TestWaitAfterPostSetupCompleteRebootReportsRecoveryInError(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+func TestRestartWaitMessage(t *testing.T) {
+	cases := map[string]string{
+		`Get "http://127.0.0.1:18080/v1/ready": context deadline exceeded`: "Windows is restarting",
+		"agent not ready after reboot":                                     "Windows is restarting",
+		"":                                                                 "Windows is restarting",
+		"Windows has been up 19s (need 30s)":                               "Windows has been up 19s (need 30s)",
+		"guest ready (1 of 3 checks)":                                      "guest ready (1 of 3 checks)",
+	}
+	for in, want := range cases {
+		if got := restartWaitMessage(in); got != want {
+			t.Errorf("restartWaitMessage(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
