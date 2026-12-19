@@ -108,11 +108,29 @@ func busyProcesses() (busy, resident []string, desktop bool) {
 	defer windows.CloseHandle(snap)
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
+	type procEntry struct {
+		pid, parent uint32
+		name        string
+	}
+	var procs []procEntry
+	for err = windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
+		procs = append(procs, procEntry{entry.ProcessID, entry.ParentProcessID, strings.ToLower(windows.UTF16ToString(entry.ExeFile[:]))})
+	}
+	// An msiexec with a live child (an EXE custom action, a resumed bundle) is at
+	// work even when msiexec itself is idle.
+	hasChild := map[uint32]bool{}
+	for _, p := range procs {
+		if p.parent != 0 && p.parent != p.pid {
+			hasChild[p.parent] = true
+		}
+	}
+	installerTxn := -1 // probed once, only when an msiexec runs
 	seenBusy := map[string]bool{}
 	seenResident := map[string]bool{}
 	alive := map[uint32]bool{}
-	for err = windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
-		name := strings.ToLower(windows.UTF16ToString(entry.ExeFile[:]))
+	for _, p := range procs {
+		name := p.name
+		entry.ProcessID = p.pid
 		if name == "explorer.exe" {
 			desktop = true
 		}
@@ -121,6 +139,18 @@ func busyProcesses() (busy, resident []string, desktop bool) {
 		}
 		if ambiguousSetupNames[name] && !isWindowsSetupImage(processImagePath(entry.ProcessID)) {
 			continue
+		}
+		if name == "msiexec.exe" {
+			if installerTxn < 0 {
+				installerTxn = 0
+				if installerTransactionActive(probeMSIExecuteMutex(), probeInstallerInProgressKey()) {
+					installerTxn = 1
+				}
+			}
+			if msiexecAtWork(installerTxn == 1, hasChild[p.pid]) {
+				seenBusy[name] = true
+				continue
+			}
 		}
 		if lingeringHostProcesses[name] {
 			alive[entry.ProcessID] = true
@@ -144,6 +174,46 @@ func busyProcesses() (busy, resident []string, desktop bool) {
 	sort.Strings(busy)
 	sort.Strings(resident)
 	return busy, resident, desktop
+}
+
+// probeMSIExecuteMutex looks at Global\_MSIExecute, which Windows Installer holds
+// for the whole of an install transaction.
+func probeMSIExecuteMutex() probeState {
+	name, _ := windows.UTF16PtrFromString(`Global\_MSIExecute`)
+	h, err := windows.OpenMutex(windows.SYNCHRONIZE, false, name)
+	if err == windows.ERROR_FILE_NOT_FOUND {
+		return probeAbsent
+	}
+	if err != nil {
+		return probeUnknown
+	}
+	defer windows.CloseHandle(h)
+	ev, err := windows.WaitForSingleObject(h, 0)
+	switch {
+	case err != nil:
+		return probeUnknown
+	case ev == uint32(windows.WAIT_TIMEOUT):
+		return probePresent
+	case ev == windows.WAIT_OBJECT_0 || ev == windows.WAIT_ABANDONED:
+		// Nobody held it; give it straight back.
+		windows.ReleaseMutex(h)
+		return probeAbsent
+	}
+	return probeUnknown
+}
+
+// probeInstallerInProgressKey looks at the key Windows Installer creates while a
+// transaction runs.
+func probeInstallerInProgressKey() probeState {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\InProgress`, registry.QUERY_VALUE)
+	if err == nil {
+		k.Close()
+		return probePresent
+	}
+	if err == registry.ErrNotExist {
+		return probeAbsent
+	}
+	return probeUnknown
 }
 
 // processUsage reads the cumulative CPU time and I/O volume of a process. It works on

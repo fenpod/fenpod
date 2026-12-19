@@ -113,3 +113,27 @@ func processListKnown(busy []string) bool {
 	}
 	return true
 }
+
+// probeState is the answer of one Windows Installer probe.
+type probeState int
+
+const (
+	probeAbsent  probeState = iota // the probe positively saw no transaction
+	probePresent                   // the probe saw a transaction in progress
+	probeUnknown                   // the probe could not be read
+)
+
+// installerTransactionActive reports whether a Windows Installer transaction runs,
+// from the _MSIExecute mutex and the Installer\InProgress key. A probe that cannot be
+// read counts as a transaction: the quiet signal lets the host restart Windows and
+// start the next install, so in doubt the guest is busy.
+func installerTransactionActive(mutex, inProgressKey probeState) bool {
+	return mutex != probeAbsent || inProgressKey != probeAbsent
+}
+
+// msiexecAtWork reports whether a running msiexec must count as work even when it
+// uses no CPU or I/O itself: while an install transaction is open, or while one of
+// its child processes (an EXE custom action, a bundle) still runs.
+func msiexecAtWork(transaction, liveChild bool) bool {
+	return transaction || liveChild
+}
