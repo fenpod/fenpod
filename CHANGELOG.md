@@ -36,6 +36,7 @@ Host CLI 0.1.2, guest agent 0.1.3.
 - A winget id that does not exist is an error. It was reported as "already present", so a misspelled package looked installed.
 - The check for "already installed" works on the first winget call of a new Windows (it failed on the unaccepted source agreements).
 - The guest status names what is happening now ("Software install" once Windows is set up, phases and tasks in words) and shows the program being waited on without its folder path. Its progress no longer jumps back to "first restart" while the VM is saved after the software install, and a wait for a restart reads "Windows is restarting" instead of a request error.
+- Rebuilding a running VM no longer fails now and then with "still running after stop": a VM busy with disk I/O can take more than five seconds to end, and Fenpod now waits for it (up to 30 seconds).
 - Stopping `fenpod` (Ctrl-C) or a host time limit stops the install running in the VM instead of leaving it behind.
 - A second software install is refused while one runs in the same VM.
 - A saved install with software is found again on rebuild (its key changed after the files were copied to the guest).

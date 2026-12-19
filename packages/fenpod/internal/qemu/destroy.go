@@ -32,31 +32,41 @@ func StopVM(vmName string, force bool) error {
 		_ = os.Remove(pidFile)
 		return ensureStoppedWithoutPidfile(vmName, vmDir)
 	}
-	sig := syscall.SIGTERM
-	if force {
-		sig = syscall.SIGKILL
-	}
-	_ = proc.Signal(sig)
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if !processAlive(pid) {
+	if !force {
+		_ = proc.Signal(syscall.SIGTERM)
+		if waitProcessGone(pid, stopTermWait) {
 			return clearPidFileIfStopped(vmName, vmDir, pidFile, pid)
 		}
-		time.Sleep(100 * time.Millisecond)
 	}
-	if !force {
-		_ = proc.Signal(syscall.SIGKILL)
-		deadline = time.Now().Add(2 * time.Second)
-		for time.Now().Before(deadline) {
-			if !processAlive(pid) {
-				return clearPidFileIfStopped(vmName, vmDir, pidFile, pid)
-			}
-			time.Sleep(100 * time.Millisecond)
-		}
-	}
+	// A killed process always ends, but not at once: QEMU in the middle of disk
+	// I/O (the host still writing out a large file, for instance) only goes when
+	// that I/O returns. Waiting costs nothing when it is quick.
+	_ = proc.Signal(syscall.SIGKILL)
+	waitProcessGone(pid, stopKillWait)
 	// Never drop qemu.pid while the process still lives — callers (disk-only handoff)
 	// would Spawn a second QEMU and MarkInstallMediaGone against a twin install VM.
 	return clearPidFileIfStopped(vmName, vmDir, pidFile, pid)
+}
+
+// How long StopVM waits for QEMU to end after asking (SIGTERM) and after
+// killing it (SIGKILL). Variables so tests can shorten them.
+var (
+	stopTermWait = 5 * time.Second
+	stopKillWait = 30 * time.Second
+)
+
+// waitProcessGone reports whether pid ended within d.
+func waitProcessGone(pid int, d time.Duration) bool {
+	deadline := time.Now().Add(d)
+	for {
+		if !processAlive(pid) {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 func clearPidFileIfStopped(vmName, vmDir, pidFile string, pid int) error {
