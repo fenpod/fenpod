@@ -5,6 +5,8 @@
 package installcache
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -17,6 +19,8 @@ import (
 // Test seams.
 var (
 	readMetadata  = repack.ReadMetadata
+	readRecord    = repack.ReadVMInstallRecord
+	ownAgentToken = vmAgentToken
 	detectProfile = qemu.DetectLaunchProfile
 	loadSpec      = qemu.LoadCreateVmSpec
 )
@@ -49,6 +53,18 @@ func RequestFor(spec qemu.CreateVmSpec, vmDir string) (ext.InstalledDiskRequest,
 	if !meta.ProvisioningEmbedded || strings.TrimSpace(meta.AgentToken) == "" {
 		return ext.InstalledDiskRequest{}, false
 	}
+	// The sidecar is shared by every VM built from the same media, and another
+	// build may have rewritten it with its own token. Use what was recorded for
+	// THIS VM when it was created, and refuse when that does not match the ISO's
+	// fingerprint or the VM's own agent token: never save or restore under
+	// another VM's token.
+	rec, err := readRecord(vmDir)
+	if err != nil || rec.Fingerprint == "" || rec.AgentToken == "" || rec.Fingerprint != meta.Fingerprint {
+		return ext.InstalledDiskRequest{}, false
+	}
+	if own := ownAgentToken(vmDir); own != "" && own != rec.AgentToken {
+		return ext.InstalledDiskRequest{}, false
+	}
 	prof, err := detectProfile()
 	if err != nil {
 		return ext.InstalledDiskRequest{}, false
@@ -58,8 +74,8 @@ func RequestFor(spec qemu.CreateVmSpec, vmDir string) (ext.InstalledDiskRequest,
 		VMDir:              vmDir,
 		DiskPath:           qemu.DiskPath(vmDir, spec.VMName),
 		InstallISO:         spec.WindowsISO,
-		InstallFingerprint: meta.Fingerprint,
-		AgentToken:         strings.TrimSpace(meta.AgentToken),
+		InstallFingerprint: rec.Fingerprint,
+		AgentToken:         rec.AgentToken,
 		DiskGB:             spec.EffectiveDiskGB(),
 		Arch:               guestArch(prof),
 		Firmware:           prof.Firmware,
@@ -73,6 +89,18 @@ func RequestForVMDir(vmDir string) (ext.InstalledDiskRequest, bool) {
 		return ext.InstalledDiskRequest{}, false
 	}
 	return RequestFor(spec, vmDir)
+}
+
+// vmAgentToken is the token the host uses for the VM in vmDir ("" when none yet).
+func vmAgentToken(vmDir string) string {
+	if tok := strings.TrimSpace(env.AgentToken()); tok != "" {
+		return tok
+	}
+	raw, err := os.ReadFile(filepath.Join(vmDir, ".fenpod", "agent-token.txt"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
 }
 
 // guestArch is the architecture of the Windows guest this host runs.

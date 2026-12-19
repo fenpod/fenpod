@@ -42,6 +42,10 @@ func savedInstallFixture(t *testing.T) (opts *Options, spec qemu.CreateVmSpec, v
 	if err := os.WriteFile(repack.MetaPath(iso), []byte(meta), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// PrepareForCreate records what this VM was built from in its own folder.
+	if err := repack.WriteVMInstallRecord(vmDir, repack.VMInstallRecord{Fingerprint: "fp1", AgentToken: "tok-from-iso"}); err != nil {
+		t.Fatal(err)
+	}
 	spec = qemu.CreateVmSpec{VMName: "vm1", WindowsISO: iso, InstallISORepacked: true}
 	var order []string
 	calls = &order

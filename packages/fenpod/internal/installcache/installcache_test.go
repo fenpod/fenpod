@@ -2,6 +2,8 @@ package installcache
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/fenpod/fenpod/packages/fenpod/internal/ext"
@@ -11,9 +13,22 @@ import (
 
 func seams(t *testing.T, meta repack.Metadata, metaErr error) {
 	t.Helper()
-	pm, pp, pl := readMetadata, detectProfile, loadSpec
-	t.Cleanup(func() { readMetadata, detectProfile, loadSpec = pm, pp, pl })
+	seamsWith(t, meta, metaErr, repack.VMInstallRecord{Fingerprint: "abc", AgentToken: "tok"}, "tok")
+}
+
+// seamsWith also sets the record kept in the VM's folder and the VM's own token.
+func seamsWith(t *testing.T, meta repack.Metadata, metaErr error, rec repack.VMInstallRecord, own string) {
+	t.Helper()
+	pm, pp, pl, pr, po := readMetadata, detectProfile, loadSpec, readRecord, ownAgentToken
+	t.Cleanup(func() { readMetadata, detectProfile, loadSpec, readRecord, ownAgentToken = pm, pp, pl, pr, po })
 	readMetadata = func(string) (repack.Metadata, error) { return meta, metaErr }
+	readRecord = func(string) (repack.VMInstallRecord, error) {
+		if rec == (repack.VMInstallRecord{}) {
+			return rec, errors.New("no record")
+		}
+		return rec, nil
+	}
+	ownAgentToken = func(string) string { return own }
 	detectProfile = func() (qemu.LaunchProfile, error) {
 		return qemu.LaunchProfile{QEMUBinary: "qemu-system-x86_64", Firmware: "/fw/OVMF_CODE.fd"}, nil
 	}
@@ -64,6 +79,55 @@ func TestRequestForRefusesInstallsItCannotIdentify(t *testing.T) {
 				t.Fatal("must not offer this install for reuse")
 			}
 		})
+	}
+}
+
+// Another VM's build may rewrite the shared ISO sidecar with its own token while
+// this VM installs: the request must use this VM's recorded token, or refuse.
+func TestRequestForUsesTheVMsOwnRecord(t *testing.T) {
+	other := goodMeta()
+	other.AgentToken = "token-of-vm-b"
+	cases := []struct {
+		name    string
+		rec     repack.VMInstallRecord
+		own     string
+		ok      bool
+		wantTok string
+	}{
+		{"sidecar rewritten by another VM", repack.VMInstallRecord{Fingerprint: "abc", AgentToken: "tok"}, "tok", true, "tok"},
+		{"VM has no token file yet", repack.VMInstallRecord{Fingerprint: "abc", AgentToken: "tok"}, "", true, "tok"},
+		{"no record in the VM", repack.VMInstallRecord{}, "tok", false, ""},
+		{"record for other media", repack.VMInstallRecord{Fingerprint: "zzz", AgentToken: "tok"}, "tok", false, ""},
+		{"VM token differs from record", repack.VMInstallRecord{Fingerprint: "abc", AgentToken: "tok"}, "other", false, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			seamsWith(t, other, nil, tc.rec, tc.own)
+			req, ok := RequestFor(goodSpec(), "/vms/vm1")
+			if ok != tc.ok {
+				t.Fatalf("ok=%v want %v", ok, tc.ok)
+			}
+			if ok && req.AgentToken != tc.wantTok {
+				t.Fatalf("token %q want %q", req.AgentToken, tc.wantTok)
+			}
+		})
+	}
+}
+
+func TestVMAgentTokenReadsTheVMFolder(t *testing.T) {
+	t.Setenv("FENPOD_AGENT_TOKEN", "")
+	dir := t.TempDir()
+	if got := vmAgentToken(dir); got != "" {
+		t.Fatalf("got %q", got)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".fenpod"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".fenpod", "agent-token.txt"), []byte("t1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := vmAgentToken(dir); got != "t1" {
+		t.Fatalf("got %q", got)
 	}
 }
 

@@ -211,3 +211,90 @@ func TestUpgradeCLI(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 }
+
+// A good catalog with a bad image manifest must not replace the catalog either:
+// the message says nothing changed, so nothing may have changed.
+func TestUpdateManifestsWritesNothingWhenOneFileFails(t *testing.T) {
+	sign := trustTestKey(t)
+	newCatalog := `{"version":1,"packages":{"x":{"provider":"exe"}}}`
+	pub := &publisher{files: map[string]string{
+		"/fenpod-catalog.json":     newCatalog,
+		"/fenpod-catalog.json.sig": sign(newCatalog),
+		"/image-manifest.json":     testImageManifest,
+		"/image-manifest.json.sig": sign(`{"version":2,"images":[]}`), // stale
+	}}
+	base := pub.start(t)
+	cache := t.TempDir()
+	previous := filepath.Join(cache, "fenpod-catalog.json")
+	if err := os.WriteFile(previous, []byte(testCatalog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := UpdateManifests(UpdateOptions{CacheDir: cache, CatalogURL: base + "/fenpod-catalog.json", ManifestURL: base + "/image-manifest.json"})
+	if res.OK || res.CatalogPath != "" || !strings.Contains(res.Message, "unchanged") {
+		t.Fatalf("%+v", res)
+	}
+	if raw, _ := os.ReadFile(previous); string(raw) != testCatalog {
+		t.Fatalf("catalog replaced although the update failed: %s", raw)
+	}
+}
+
+// --write-local must put the matching .sig beside each local copy (or remove a
+// stale one when the new file has none), so the local pair still verifies.
+func TestUpdateManifestsWriteLocalKeepsSignaturesInStep(t *testing.T) {
+	sign := trustTestKey(t)
+	t.Setenv("FENPOD_CATALOG_URL", "")
+	cases := []struct {
+		name    string
+		signed  bool
+		wantSig bool
+	}{
+		{"signed file writes its sidecar", true, true},
+		{"unsigned file removes a stale sidecar", false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"/fenpod-catalog.json": testCatalog}
+			if tc.signed {
+				files["/fenpod-catalog.json.sig"] = sign(testCatalog)
+			}
+			base := (&publisher{files: files}).start(t)
+			root := t.TempDir()
+			cache := t.TempDir()
+			res := UpdateManifests(UpdateOptions{HarnessRoot: root, CacheDir: cache, CatalogOnly: true, WriteLocal: true, CatalogURL: base + "/fenpod-catalog.json"})
+			if !res.OK {
+				t.Fatalf("%+v", res)
+			}
+			local := res.CatalogPath
+			if !strings.HasPrefix(local, root) {
+				t.Fatalf("local path %q", local)
+			}
+			for _, dest := range []string{local, filepath.Join(cache, "fenpod-catalog.json")} {
+				if raw, _ := os.ReadFile(dest); string(raw) != testCatalog {
+					t.Fatalf("%s: %s", dest, raw)
+				}
+				sig, err := os.ReadFile(dest + ".sig")
+				if tc.wantSig && (err != nil || string(sig) != files["/fenpod-catalog.json.sig"]) {
+					t.Fatalf("%s.sig missing or wrong: %v", dest, err)
+				}
+				if !tc.wantSig && err == nil {
+					t.Fatalf("%s.sig must be gone", dest)
+				}
+				if _, err := os.Stat(dest + ".partial"); err == nil {
+					t.Fatal("partial file left behind")
+				}
+			}
+			// Second run with the stale-sidecar case: plant an old sig and rerun.
+			if !tc.wantSig {
+				if err := os.WriteFile(local+".sig", []byte(`{"stale":true}`), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if res := UpdateManifests(UpdateOptions{HarnessRoot: root, CacheDir: cache, CatalogOnly: true, WriteLocal: true, CatalogURL: base + "/fenpod-catalog.json"}); !res.OK {
+					t.Fatalf("%+v", res)
+				}
+				if _, err := os.Stat(local + ".sig"); err == nil {
+					t.Fatal("stale local .sig must be removed")
+				}
+			}
+		})
+	}
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu/repack"
 )
 
 func readTrim(t *testing.T, path string) string {
@@ -71,5 +72,30 @@ func TestUseISOAgentTokenRespectsExplicitToken(t *testing.T) {
 	vmDir, _ := paths.QemuVMDir("tokvm3")
 	if _, err := os.Stat(filepath.Join(vmDir, ".fenpod", "agent-token.txt")); err == nil {
 		t.Fatal("with FENPOD_AGENT_TOKEN set no token file is written")
+	}
+}
+
+func TestRecordInstallISOWritesTheVMsOwnRecord(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	spec := &qemu.CreateVmSpec{VMName: "recvm"}
+	vmDir, _ := paths.QemuVMDir("recvm")
+	cases := []struct {
+		name string
+		meta repack.Metadata
+		want repack.VMInstallRecord
+	}{
+		{"provisioned media", repack.Metadata{Fingerprint: "fp1", ProvisioningEmbedded: true, AgentToken: "ta"}, repack.VMInstallRecord{Fingerprint: "fp1", AgentToken: "ta"}},
+		{"no provisioning drops the record", repack.Metadata{Fingerprint: "fp1", AgentToken: "ta"}, repack.VMInstallRecord{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := recordInstallISO(spec, tc.meta); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := repack.ReadVMInstallRecord(vmDir)
+			if got != tc.want {
+				t.Fatalf("got %+v want %+v", got, tc.want)
+			}
+		})
 	}
 }

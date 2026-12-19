@@ -70,6 +70,9 @@ func PrepareForCreate(opts PrepareOptions) error {
 					if err := useISOAgentToken(spec, meta.AgentToken); err != nil {
 						return err
 					}
+					if err := recordInstallISO(spec, meta); err != nil {
+						return err
+					}
 				}
 				return nil
 			}
@@ -179,8 +182,29 @@ func PrepareForCreate(opts PrepareOptions) error {
 		if err := useISOAgentToken(spec, res.Metadata.AgentToken); err != nil {
 			return err
 		}
+		if err := recordInstallISO(spec, res.Metadata); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// recordInstallISO writes the install ISO's fingerprint and agent token into the
+// VM's own folder, so a saved install is keyed on what THIS VM was built with
+// even if another VM's build rewrites the shared ISO sidecar meanwhile.
+func recordInstallISO(spec *qemu.CreateVmSpec, meta repack.Metadata) error {
+	if spec.VMName == "" {
+		return nil
+	}
+	vmDir, err := paths.QemuVMDir(spec.VMName)
+	if err != nil {
+		return err
+	}
+	rec := repack.VMInstallRecord{Fingerprint: meta.Fingerprint}
+	if meta.ProvisioningEmbedded && !meta.AttendedMinimal {
+		rec.AgentToken = meta.AgentToken
+	}
+	return repack.WriteVMInstallRecord(vmDir, rec)
 }
 
 // useISOAgentToken makes the VM use the agent token embedded in its install ISO.

@@ -96,54 +96,87 @@ func fetchBytes(url string) ([]byte, error) {
 	return raw, nil
 }
 
-// fetchVerified downloads a published manifest and puts it at dest only after it
-// passed every check: it is JSON of the expected shape, and its signature
-// (<url>.sig, or inline) is by a trusted key and matches the content.
+// verifiedFile is a downloaded manifest that passed every check, held in memory
+// until all requested files have passed theirs.
+type verifiedFile struct {
+	raw      []byte
+	sig      []byte // raw <url>.sig bytes; nil when the file had no sidecar
+	signedBy string
+}
+
+// fetchVerified downloads a published manifest and checks it: it is JSON of the
+// expected shape, and its signature (<url>.sig, or inline) is by a trusted key
+// and matches the content. Nothing is written to disk.
 //
 // These files decide what gets downloaded and run inside the VM, so nothing
 // unchecked is ever written. Fenpod's own published files must be signed; a file
 // from another address (--catalog-url, FENPOD_CATALOG_URL) may be unsigned unless
 // FENPOD_REQUIRE_SIGNED_CATALOG is set, but a signature that is there must verify.
-func fetchVerified(url, dest string, requireSignature bool, validate func(doc any) error) (signedBy string, err error) {
+func fetchVerified(url string, requireSignature bool, validate func(doc any) error) (verifiedFile, error) {
 	raw, err := fetchBytes(url)
 	if err != nil {
-		return "", err
+		return verifiedFile{}, err
 	}
 	var doc any
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return "", fmt.Errorf("%s is not valid JSON: %w", url, err)
+		return verifiedFile{}, fmt.Errorf("%s is not valid JSON: %w", url, err)
 	}
 	if validate != nil {
 		if err := validate(doc); err != nil {
-			return "", err
+			return verifiedFile{}, err
 		}
 	}
 	var sidecar map[string]any
-	if sigRaw, sigErr := fetchBytes(url + ".sig"); sigErr == nil {
-		if err := json.Unmarshal(sigRaw, &sidecar); err != nil {
-			return "", fmt.Errorf("signature file %s.sig is not valid JSON: %w", url, err)
+	var sigRaw []byte
+	if got, sigErr := fetchBytes(url + ".sig"); sigErr == nil {
+		if err := json.Unmarshal(got, &sidecar); err != nil {
+			return verifiedFile{}, fmt.Errorf("signature file %s.sig is not valid JSON: %w", url, err)
 		}
+		sigRaw = got
 	}
 	store, err := trust.LoadTrustedKeys()
 	if err != nil {
-		return "", fmt.Errorf("trusted keys: %w", err)
+		return verifiedFile{}, fmt.Errorf("trusted keys: %w", err)
 	}
-	signedBy, err = trust.VerifyCatalogBytes(raw, sidecar, store, requireSignature)
+	signedBy, err := trust.VerifyCatalogBytes(raw, sidecar, store, requireSignature)
 	if err != nil {
-		return "", fmt.Errorf("signature check failed, nothing was changed: %w", err)
+		return verifiedFile{}, fmt.Errorf("signature check failed, nothing was changed: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return "", err
+	return verifiedFile{raw: raw, sig: sigRaw, signedBy: signedBy}, nil
+}
+
+// writeAtomic replaces path with raw through a temp file and a rename, so a
+// failed write never leaves a truncated file behind.
+func writeAtomic(path string, raw []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
 	}
-	tmp := dest + ".partial"
+	tmp := path + ".partial"
 	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
-		return "", err
-	}
-	if err := os.Rename(tmp, dest); err != nil {
 		_ = os.Remove(tmp)
-		return "", err
+		return err
 	}
-	return signedBy, nil
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// installVerified writes f at dest together with its signature sidecar
+// (dest.sig), or removes a stale sidecar when f came without one, so the pair
+// on disk always verifies. The sidecar goes first: a crash in between leaves the
+// old content with a non-matching sidecar, which is refused, never trusted.
+func installVerified(dest string, f verifiedFile) error {
+	sigPath := dest + ".sig"
+	if f.sig != nil {
+		if err := writeAtomic(sigPath, f.sig); err != nil {
+			return err
+		}
+	} else if err := os.Remove(sigPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return writeAtomic(dest, f.raw)
 }
 
 func validateCatalogDoc(doc any) error {
@@ -160,17 +193,6 @@ func validateImageManifestDoc(doc any) error {
 		return fmt.Errorf("image manifest has no \"images\" list")
 	}
 	return nil
-}
-
-func copyToLocal(src, local string) error {
-	raw, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(local, raw, 0o644)
 }
 
 // UpdateManifests downloads the published catalog and/or image manifest into the
@@ -199,40 +221,61 @@ func UpdateManifests(opts UpdateOptions) UpdateResult {
 		}
 	}
 
-	ok := true
+	// Download and check every requested file first; write only when all passed,
+	// so a failure never leaves one file replaced and the other not.
+	type job struct {
+		label, name string
+		file        verifiedFile
+		path        *string
+		signedBy    *string
+	}
+	var jobs []job
 	var unsigned []string
-	update := func(label, url, officialURL, name string, validate func(any) error) (path, signedBy string) {
-		dest := filepath.Join(cache, name)
-		signedBy, err := fetchVerified(url, dest, url == officialURL, validate)
+	fetch := func(label, url, officialURL, name string, validate func(any) error, path, signedBy *string) {
+		f, err := fetchVerified(url, url == officialURL, validate)
 		if err != nil {
-			ok = false
 			res.Errors = append(res.Errors, label+": "+err.Error())
-			return "", ""
+			return
 		}
-		if signedBy == "" {
-			unsigned = append(unsigned, label)
-		}
-		if opts.WriteLocal && root != "" {
-			local := filepath.Join(root, paths.WindowsVMRelpath(), name)
-			if err := copyToLocal(dest, local); err != nil {
-				ok = false
-				res.Errors = append(res.Errors, label+" write-local: "+err.Error())
-				return dest, signedBy
-			}
-			return local, signedBy
-		}
-		return dest, signedBy
+		jobs = append(jobs, job{label: label, name: name, file: f, path: path, signedBy: signedBy})
 	}
 	if !opts.ImagesOnly {
-		res.CatalogPath, res.CatalogSignedBy = update("catalog", catalogURL(opts), DefaultCatalogURL, paths.CatalogJSONName, validateCatalogDoc)
+		fetch("catalog", catalogURL(opts), DefaultCatalogURL, paths.CatalogJSONName, validateCatalogDoc, &res.CatalogPath, &res.CatalogSignedBy)
 	}
 	if !opts.CatalogOnly {
-		res.ImageManifestPath, res.ImageManifestSignedBy = update("image-manifest", manifestURL(opts), DefaultImageManifestURL, paths.ImageManifestJSONName, validateImageManifestDoc)
+		fetch("image-manifest", manifestURL(opts), DefaultImageManifestURL, paths.ImageManifestJSONName, validateImageManifestDoc, &res.ImageManifestPath, &res.ImageManifestSignedBy)
 	}
-	res.OK = ok
-	switch {
-	case !ok:
+	if len(res.Errors) > 0 {
 		res.Message = "update failed; the files already on this machine are unchanged"
+		return res
+	}
+	var written []string
+	for _, j := range jobs {
+		dest := filepath.Join(cache, j.name)
+		if err := installVerified(dest, j.file); err != nil {
+			res.Errors = append(res.Errors, j.label+": "+err.Error())
+			continue
+		}
+		*j.path, *j.signedBy = dest, j.file.signedBy
+		written = append(written, j.label)
+		if j.file.signedBy == "" {
+			unsigned = append(unsigned, j.label)
+		}
+		if opts.WriteLocal && root != "" {
+			local := filepath.Join(root, paths.WindowsVMRelpath(), j.name)
+			if err := installVerified(local, j.file); err != nil {
+				res.Errors = append(res.Errors, j.label+" write-local: "+err.Error())
+				continue
+			}
+			*j.path = local
+		}
+	}
+	res.OK = len(res.Errors) == 0
+	switch {
+	case !res.OK && len(written) == 0:
+		res.Message = "update failed; the files already on this machine are unchanged"
+	case !res.OK:
+		res.Message = "update partly failed; updated in cache: " + strings.Join(written, ", ")
 	case len(unsigned) > 0:
 		res.Message = "updated published manifests in cache (not signed: " + strings.Join(unsigned, ", ") + ")"
 	default:
