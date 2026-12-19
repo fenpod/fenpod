@@ -131,3 +131,14 @@ func pathWithDir(path, dir string) (out string, changed bool) {
 func winPath(p string) string {
 	return filepath.FromSlash(strings.ReplaceAll(p, `\`, "/"))
 }
+
+// missingRuntimeHint says which Visual C++ runtime winget needs for its own
+// architecture: the x64 runtime does not help a native ARM64 winget.
+func missingRuntimeHint(arch string) string {
+	switch arch {
+	case "x64", "":
+		return "Its Visual C++ runtime is missing: put vc-redist-x64 before the first winget package"
+	default:
+		return "Its Visual C++ runtime for " + arch + " (Microsoft.VCLibs.140.00.UWPDesktop, " + arch + ") is missing: install it before the first winget package; vc-redist-x64 does not help an " + arch + " winget"
+	}
+}

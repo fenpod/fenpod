@@ -3,6 +3,7 @@ package qemu
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 )
 
@@ -18,6 +19,10 @@ type DiskTuning struct {
 }
 
 var validDiskCache = map[string]bool{"writeback": true, "none": true, "unsafe": true, "directsync": true, "writethrough": true}
+
+// diskTuningGOOS is the host OS; a variable so tests can change it.
+var diskTuningGOOS = runtime.GOOS
+
 var validDiskAIO = map[string]bool{"threads": true, "native": true, "io_uring": true}
 
 // diskTuningFromEnv applies FENPOD_QEMU_DISK_* on top of base.
@@ -50,6 +55,12 @@ func diskTuningFromEnv(base DiskTuning, getenv func(string) string) DiskTuning {
 	}
 	if v, ok := envSwitch(getenv("FENPOD_QEMU_DISK_IOTHREAD")); ok {
 		t.IOThread = v
+	}
+	// native and io_uring exist only in Linux builds of QEMU; elsewhere QEMU
+	// refuses to start, so keep its default instead.
+	if (t.AIO == "native" || t.AIO == "io_uring") && diskTuningGOOS != "linux" {
+		fmt.Fprintf(os.Stderr, "FENPOD_QEMU_DISK_AIO=%s works only on Linux hosts: ignored\n", t.AIO)
+		t.AIO = ""
 	}
 	// aio=native needs O_DIRECT; QEMU refuses it with a cached mode.
 	if t.AIO == "native" && t.Cache != "none" && t.Cache != "directsync" {

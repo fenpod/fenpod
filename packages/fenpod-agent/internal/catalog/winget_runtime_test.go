@@ -1,6 +1,9 @@
 package catalog
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestWingetPackageArch(t *testing.T) {
 	cases := map[string]string{
@@ -108,5 +111,14 @@ func TestNewestWingetExe(t *testing.T) {
 	}
 	if got := newestWingetExe(nil, "x64"); got != "" {
 		t.Errorf("none: got %q", got)
+	}
+}
+
+func TestMissingRuntimeHintFollowsWingetArch(t *testing.T) {
+	if h := missingRuntimeHint("x64"); !strings.Contains(h, "vc-redist-x64 before") {
+		t.Fatalf("x64: %q", h)
+	}
+	if h := missingRuntimeHint("arm64"); !strings.Contains(h, "for arm64") || strings.Contains(h, "put vc-redist-x64") {
+		t.Fatalf("arm64: %q", h)
 	}
 }

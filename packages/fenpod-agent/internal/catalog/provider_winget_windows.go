@@ -98,7 +98,7 @@ func wingetInstall(ctx context.Context, install InstallSpec, log func(string), p
 	}
 	if uint32(code) == ExitNeededFileNotFound {
 		return StepResult{}, fmt.Errorf("winget could not start for %s: Windows did not find a file it needs (exit 0x%x). "+
-			"Its Visual C++ runtime is missing: put vc-redist-x64 before the first winget package", pkg, ExitNeededFileNotFound)
+			"%s", pkg, ExitNeededFileNotFound, missingRuntimeHint(wingetPackageArch(wingetExe)))
 	}
 	if !IsSuccess(code) {
 		if IsWingetBenignExit(code) || (pkg == "Microsoft.AppInstaller" && appInstallerPresent()) {

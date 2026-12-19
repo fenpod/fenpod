@@ -69,3 +69,22 @@ func TestDiskTuningNativeAIOForcesDirectIO(t *testing.T) {
 		t.Fatalf("%s", args)
 	}
 }
+
+func TestDiskAIOLinuxOnlyValuesIgnoredElsewhere(t *testing.T) {
+	old := diskTuningGOOS
+	t.Cleanup(func() { diskTuningGOOS = old })
+	env := func(k string) string {
+		if k == "FENPOD_QEMU_DISK_AIO" {
+			return "native"
+		}
+		return ""
+	}
+	diskTuningGOOS = "darwin"
+	if got := diskTuningFromEnv(DiskTuning{Cache: "writeback"}, env); got.AIO != "" || got.Cache != "writeback" {
+		t.Fatalf("darwin: %+v", got)
+	}
+	diskTuningGOOS = "linux"
+	if got := diskTuningFromEnv(DiskTuning{Cache: "writeback"}, env); got.AIO != "native" || got.Cache != "none" {
+		t.Fatalf("linux: %+v", got)
+	}
+}
