@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path"
 	"sort"
 	"strings"
@@ -163,5 +164,26 @@ func TestInstalledWhenFileWithAVersionInItsFolder(t *testing.T) {
 	}
 	if installed, _ := installedWhen(spec, installedProbes{}); installed {
 		t.Error("no lookups: must not count as installed")
+	}
+}
+
+func TestRegistryIntegerString(t *testing.T) {
+	cases := []struct {
+		n    uint64
+		err  error
+		want string
+		ok   bool
+	}{
+		{0, nil, "0", true},
+		{1, nil, "1", true},
+		{4294967295, nil, "4294967295", true},
+		{1 << 40, nil, "1099511627776", true},
+		{0, errors.New("missing"), "", false},
+	}
+	for _, tc := range cases {
+		got, ok := registryIntegerString(tc.n, tc.err)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("%d/%v: got %q %v", tc.n, tc.err, got, ok)
+		}
 	}
 }

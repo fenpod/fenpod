@@ -1,9 +1,14 @@
 package catalog
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/consolesession"
 )
 
 func TestUserWingetPath(t *testing.T) {
@@ -69,5 +74,56 @@ func TestWingetOutputLinesKeepsTheTail(t *testing.T) {
 	}
 	if got := wingetOutputLines("", 5); len(got) != 0 {
 		t.Fatalf("empty input: %#v", got)
+	}
+}
+
+func TestWaitPerUserWinget(t *testing.T) {
+	dev := consolesession.User{Name: "dev", ProfileDir: `C:\Users\dev`}
+	other := errors.New("access denied")
+	cases := []struct {
+		name      string
+		users     []error // per poll: nil = dev signed in, else the error
+		aliasFrom int     // poll index from which the alias exists (-1 never)
+		wantErr   string
+		wantPolls int
+	}{
+		{"ready at once", []error{nil}, 0, "", 1},
+		{"autologon late", []error{consolesession.ErrNoConsole, consolesession.ErrNoConsole, nil}, 0, "", 3},
+		{"alias late", []error{nil}, 2, "", 3},
+		{"nobody ever", []error{consolesession.ErrNoConsole}, 0, "nobody is signed in", 4},
+		{"alias never", []error{nil}, -1, "sign out and back in", 4},
+		{"lookup error", []error{other}, 0, "could not be determined", 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Unix(0, 0)
+			polls := 0
+			d := perUserWaitDeps{
+				currentUser: func() (consolesession.User, error) {
+					err := tc.users[min(polls, len(tc.users)-1)]
+					polls++
+					if err != nil {
+						return consolesession.User{}, err
+					}
+					return dev, nil
+				},
+				aliasExists: func(string) bool { return tc.aliasFrom >= 0 && polls-1 >= tc.aliasFrom },
+				sleep:       func(context.Context, time.Duration) error { now = now.Add(time.Minute); return nil },
+				now:         func() time.Time { return now },
+				budget:      3 * time.Minute,
+				interval:    time.Minute,
+			}
+			user, exe, err := waitPerUserWinget(context.Background(), "Postman.Postman", d)
+			if tc.wantErr == "" {
+				if err != nil || user.Name != "dev" || !strings.HasSuffix(exe, `WindowsApps\winget.exe`) {
+					t.Fatalf("got %v %q %v", user, exe, err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("want error with %q, got %v", tc.wantErr, err)
+			}
+			if polls != tc.wantPolls {
+				t.Fatalf("polls=%d want %d", polls, tc.wantPolls)
+			}
+		})
 	}
 }

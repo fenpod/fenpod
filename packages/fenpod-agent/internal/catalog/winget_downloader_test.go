@@ -94,3 +94,56 @@ func TestWingetSettingsFileFromExport(t *testing.T) {
 		t.Fatal("no JSON means no path")
 	}
 }
+
+func TestCheckNoReparsePoints(t *testing.T) {
+	profile := filepath.Join("p", "dev")
+	settings := filepath.Join(profile, "AppData", "Local", "Packages", "App", "LocalState", "settings.json")
+	cases := []struct {
+		name    string
+		reparse string // path reported as reparse point ("" none)
+		missing string // path reported as missing
+		path    string
+		wantErr bool
+	}{
+		{"clean", "", "", settings, false},
+		{"missing folder", "", filepath.Join(profile, "AppData", "Local", "Packages", "App"), settings, false},
+		{"junction LocalState", filepath.Join(profile, "AppData", "Local", "Packages", "App", "LocalState"), "", settings, true},
+		{"junction AppData", filepath.Join(profile, "AppData"), "", settings, true},
+		{"link settings", settings, "", settings, true},
+		{"link tmp", settings + ".fenpod-tmp", "", settings, true},
+		{"profile root itself not checked", profile, "", settings, false},
+		{"outside the profile", "", "", filepath.Join("p", "other", "settings.json"), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkNoReparsePoints(profile, tc.path, func(p string) (bool, error) {
+				if p == tc.missing {
+					return false, os.ErrNotExist
+				}
+				return p == tc.reparse, nil
+			})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err=%v wantErr=%v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestApplyUserWingetDownloaderRefusesSymlink(t *testing.T) {
+	profile := t.TempDir()
+	target := t.TempDir()
+	local := filepath.Join(profile, "LocalState")
+	if err := os.Symlink(target, local); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	changed, err := applyUserWingetDownloader(profile, filepath.Join(local, "settings.json"), "wininet")
+	if changed || err == nil {
+		t.Fatalf("must refuse a linked folder: changed=%v err=%v", changed, err)
+	}
+	if _, statErr := os.Stat(filepath.Join(target, "settings.json")); !os.IsNotExist(statErr) {
+		t.Fatal("nothing may be written through the link")
+	}
+	if _, err := applyUserWingetDownloader(profile, filepath.Join(profile, "Real", "settings.json"), "wininet"); err != nil {
+		t.Fatalf("a real folder must be written: %v", err)
+	}
+}

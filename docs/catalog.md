@@ -161,8 +161,10 @@ Each provider asks its package manager whether a package is installed and skips 
 
 | Condition | Holds when |
 |---|---|
-| `registry_value` (`key`, `name`, optional `not_in`) | the value exists and is not one of `not_in` (default: not empty). Keys start with `HKLM`, `HKCU` or `HKCR`. |
+| `registry_value` (`key`, `name`, optional `not_in`) | the value exists and is not one of `not_in` (default: not empty). Keys start with `HKLM`, `HKCU` or `HKCR`. String values are compared as they are; `REG_DWORD` and `REG_QWORD` values as their decimal number (`"0"`, `"1"`). |
 | `file` | the file exists; `%ProgramFiles%` and other `%NAME%` parts come from the guest's environment, and `*` stands for any part of a name, such as the version in a Store package's folder (`%ProgramFiles%\\WindowsApps\\Microsoft.WindowsTerminal_*_*__8wekyb3d8bbwe\\wt.exe`). |
+
+Conditions are checked by the agent service, which runs as SYSTEM. `HKCU` and per-user variables such as `%LOCALAPPDATA%`, `%APPDATA%` and `%USERPROFILE%` therefore point to the SYSTEM account, not to the user signed in at the desktop: use `HKLM` keys and machine-wide paths, or a condition written for a per-user install never holds and the package is installed again on every apply.
 
 Every condition given must hold. The step is then logged as `already installed (...) - skip`, before the provider is started; a `post_script` still runs. A package without `installed_when` behaves as before.
 
@@ -273,7 +275,7 @@ entry does not say. All keys are optional; hints of the projects you depend on a
 |---|---|
 | `always_run` | These packages run on every apply, even when an earlier run finished them (deploys, smoke tests). |
 | `overlap_safe_with_visual_studio` | These may install while Visual Studio is installing. |
-| `visual_studio_packages` | Package ids of yours that install Visual Studio (they get its long time limit). |
+| `visual_studio_packages` | Package ids of yours that install Visual Studio; packages listed in `overlap_safe_with_visual_studio` may run beside them. The hint does not change the time limit: set `timeout_seconds` on the package for a long install. |
 | `live_log_tails` | Guest log files to show while the named package runs. |
 | `diagnostic_logs` | Extra log file names (in the Fenpod log folder of the guest) for `fenpod guest-logs --all`. |
 | `repo_zip_hints` | What to tell the user when a repository archive the plan needs is missing on the host. |

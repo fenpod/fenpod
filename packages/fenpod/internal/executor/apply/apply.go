@@ -313,7 +313,7 @@ catalogPlanLoop:
 				RunID:    runID,
 				Progress: progress,
 			})
-			if catalogPlanInterrupted(task) && attempt < catalogPlanInterruptAttempts {
+			if (catalogPlanInterrupted(task) || catalogPlanOwnRunBusy(task, runID)) && attempt < catalogPlanInterruptAttempts {
 				fmt.Fprintf(os.Stderr,
 					"Catalog-plan interrupted (exit=%d job=%s); retry %d/%d…\n",
 					task.ExitCode, strings.TrimSpace(task.JobID), attempt+1, catalogPlanInterruptAttempts,
@@ -461,6 +461,17 @@ func catalogPlanInterrupted(task agent.TaskRunResult) bool {
 		strings.Contains(blob, "agent unreachable while job was in-flight") ||
 		strings.Contains(blob, "job was in-memory only") ||
 		strings.Contains(blob, "job not found")
+}
+
+// catalogPlanOwnRunBusy reports the agent's "already running" answer (exit 75)
+// that names this host's own run: the first post is still running in the VM, so
+// the host waits and re-posts (a current agent attaches to it) instead of failing.
+func catalogPlanOwnRunBusy(task agent.TaskRunResult, runID string) bool {
+	runID = strings.TrimSpace(runID)
+	if task.ExitCode != 75 || runID == "" {
+		return false
+	}
+	return strings.Contains(task.Error+" "+task.Stderr+" "+task.Stdout, "(run "+runID+")")
 }
 
 func waitGuestReady(client *agent.Client, timeout time.Duration) error {

@@ -4,11 +4,11 @@ package catalog
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/consolesession"
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/observability"
@@ -23,16 +23,16 @@ import (
 // that user's own winget.
 func wingetInstallPerUser(ctx context.Context, pkg string, args []string, log func(string), progress func(string, string)) (int, error) {
 	fail := int(WingetNoApplicableInstaller)
-	user, err := consolesession.CurrentUser()
+	user, exe, err := waitPerUserWinget(ctx, pkg, perUserWaitDeps{
+		currentUser: consolesession.CurrentUser,
+		aliasExists: func(p string) bool { _, e := os.Lstat(p); return e == nil },
+		sleep:       sleepCtx,
+		now:         time.Now,
+		budget:      perUserWaitBudget,
+		interval:    5 * time.Second,
+	})
 	if err != nil {
-		if errors.Is(err, consolesession.ErrNoConsole) {
-			return fail, errors.New(perUserNoConsoleMessage(pkg))
-		}
-		return fail, fmt.Errorf("%s only has a per-user installer, and the signed-in user could not be determined: %w", pkg, err)
-	}
-	exe := userWingetPath(user.ProfileDir)
-	if _, statErr := os.Lstat(exe); statErr != nil {
-		return fail, errors.New(perUserNoWingetMessage(pkg, user.Name, exe))
+		return fail, err
 	}
 	out, err := perUserOutputFile(pkg)
 	if err != nil {
@@ -41,7 +41,7 @@ func wingetInstallPerUser(ctx context.Context, pkg string, args []string, log fu
 	defer os.Remove(out)
 	// Same direct downloader for the user's own winget (the user's choice wins).
 	if value, manage := wingetDownloaderChoice(os.Getenv("FENPOD_WINGET_DOWNLOADER")); manage {
-		if _, err := applyWingetDownloader(userWingetSettingsPath(user.ProfileDir), value, false); err != nil {
+		if _, err := applyUserWingetDownloader(user.ProfileDir, userWingetSettingsPath(user.ProfileDir), value); err != nil {
 			log("winget: could not set the downloader for " + user.Name + ": " + err.Error())
 		}
 	}

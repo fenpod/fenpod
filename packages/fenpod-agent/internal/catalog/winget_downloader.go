@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,4 +105,50 @@ func wingetSettingsFileFromExport(exportJSON string) string {
 func userWingetSettingsPath(profileDir string) string {
 	return filepath.Join(profileDir, "AppData", "Local", "Packages",
 		"Microsoft.DesktopAppInstaller_8wekyb3d8bbwe", "LocalState", "settings.json")
+}
+
+// errProfileReparsePoint means a folder or file on the way to a user's winget
+// settings is a junction or link. The agent runs as SYSTEM and the user owns the
+// profile, so following it could make the agent write anywhere on the disk.
+var errProfileReparsePoint = errors.New("is a junction or link; winget settings left unchanged")
+
+// checkNoReparsePoints refuses when path, or any folder between profileDir
+// (excluded: the profile root itself belongs to the system) and path, is a
+// reparse point. Missing parts are fine: MkdirAll creates real folders.
+func checkNoReparsePoints(profileDir, path string, isReparse func(string) (bool, error)) error {
+	root := filepath.Clean(profileDir)
+	rel, err := filepath.Rel(root, filepath.Clean(path))
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("%s is not under the profile %s", path, profileDir)
+	}
+	cur := root
+	parts := strings.Split(rel, string(filepath.Separator))
+	parts = append(parts, parts[len(parts)-1]+".fenpod-tmp")
+	for i, part := range parts {
+		if i == len(parts)-1 {
+			cur = filepath.Join(filepath.Dir(cur), part) // the temporary file beside path
+		} else {
+			cur = filepath.Join(cur, part)
+		}
+		bad, err := isReparse(cur)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return fmt.Errorf("%s: %w", cur, err)
+		}
+		if bad {
+			return fmt.Errorf("%s %w", cur, errProfileReparsePoint)
+		}
+	}
+	return nil
+}
+
+// applyUserWingetDownloader is applyWingetDownloader for a file in a user's
+// profile: it refuses to follow junctions or links the user may have planted.
+func applyUserWingetDownloader(profileDir, path, value string) (bool, error) {
+	if err := checkNoReparsePoints(profileDir, path, isReparsePoint); err != nil {
+		return false, err
+	}
+	return applyWingetDownloader(path, value, false)
 }

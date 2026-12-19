@@ -3,6 +3,7 @@
 package catalog
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,10 +48,15 @@ func readRegistryString(key, name string) (string, bool) {
 	}
 	defer k.Close()
 	value, _, err := k.GetStringValue(name)
-	if err != nil {
+	if err == nil {
+		return value, true
+	}
+	if !errors.Is(err, registry.ErrUnexpectedType) {
 		return "", false
 	}
-	return value, true
+	// REG_DWORD and REG_QWORD compare as their decimal form ("0", "1", ...).
+	n, _, err := k.GetIntegerValue(name)
+	return registryIntegerString(n, err)
 }
 
 func platformInstalledProbes() installedProbes {
