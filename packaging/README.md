@@ -60,7 +60,7 @@ Maintainer builds: `./scripts/sync-pro-overlay.sh pull && ./scripts/release-edit
 | **Root `install.sh`** | Clone, GitHub source zip/tarball, curl one-liner | `./install.sh` or `curl …/install.sh \| bash` (checkout + Go → build from source; otherwise the GitHub Release binary; Go build from a shallow clone as last resort) |
 | **GitHub Release** | Newcomers without a Go toolchain or git | Published by `.github/workflows/release.yml` on a `v*` tag: `fenpod-<os>-<arch>` ×4 + `fenpod-runtime-<version>.tar.gz` + one `SHA256SUMS`; the installer fetches and verifies the binary and runtime (`--release`) |
 | **Local release directory** | Air-gapped hosts, testing a release build | `./install.sh --from-dir dist/fenpod-host` |
-| **Homebrew (macOS)** | Binary on PATH without cloning | `brew install --HEAD ./packaging/homebrew/fenpod-go.rb` then `fenpod setup-host --install` |
+| **Homebrew (macOS, Linux)** | Binary and guest files without keeping a clone | `brew install --HEAD ./packaging/homebrew/fenpod-go.rb` |
 | **`fenpod setup-host --install`** | CLI already installed | Installs missing qemu/xorriso/p7zip (brew / apt / dnf / pacman) |
 
 Canonical logic stays in **`packaging/install.sh`**; root **`install.sh`** is the public entrypoint so source archives unpack with `./install.sh` at the top level.
@@ -109,7 +109,8 @@ How the binary finds its guest assets (the "harness root"), first match wins:
 
 1. `FENPOD_HARNESS_ROOT` (developers: point it at a git checkout);
 2. a checkout found by walking up from the current directory (`packages/windows-vm/image-manifest.json`);
-3. the installed runtime at `$FENPOD_HOME/runtime/current`.
+3. a runtime installed next to the binary by a package manager (`<dir of the binary>/../share/fenpod/runtime`);
+4. the installed runtime at `$FENPOD_HOME/runtime/current`.
 
 **Upgrades keep what you downloaded.** Windows ISOs, the prepared install image and the
 driver and package caches are stored in `$FENPOD_HOME/data` and linked into each runtime
@@ -173,7 +174,9 @@ cd /path/to/fenpod
 brew install --HEAD ./packaging/homebrew/fenpod-go.rb
 ```
 
-The formula builds the Community binary with Go and pulls **qemu**, **xorriso**, and **p7zip** as dependencies.
+The formula builds the Community binary with Go, installs the guest files it needs (templates, scripts, catalog and the Windows guest agent) next to it in `<prefix>/share/fenpod/runtime`, and pulls **qemu**, **xorriso**, and **p7zip** as dependencies. No clone is needed afterwards.
+
+Downloads and caches (Windows ISOs, the prepared install image) are kept in `$(brew --prefix)/var/fenpod`, so `brew upgrade` does not download them again.
 
 ---
 

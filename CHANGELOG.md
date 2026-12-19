@@ -11,15 +11,28 @@ Host CLI 0.1.2, guest agent 0.1.3.
 - The driver ISO is not downloaded again when its driver folders are already extracted.
 - VM size follows the project's resource profile (`runtime.resource_profile`), within what the host has.
 - `project up` ends with "Where the time went", one line per phase.
+- A software install no longer starts Windows servicing by itself: the check for winget looks for the program on disk first.
+- The time limit of a software install follows its packages (it was one hour for everything); Visual Studio gets its own.
+- A release install keeps downloaded Windows ISOs, the prepared install image and the caches when Fenpod is upgraded (`~/.fenpod/data`). They used to sit inside the versioned runtime folder and were downloaded and built again.
+- `scripts/speed-check.sh` measures a build and a rebuild on your own computer.
 
 ### Changed
 - `fenpod stop-vm` shuts Windows down cleanly and waits for it; `--force` keeps the immediate power cut. It used to cut the power every time.
+- `fenpod update` and the official remote catalog are used only with a valid signature; a failed update leaves the files on the computer unchanged. `fenpod trust verify` finds the `.sig` file next to the catalog by itself.
+- `create-vm` and `automate` size the VM like `project up` (they used a fixed 4 GB and 4 CPUs).
+- Projects can declare hints for their own packages in the `hints` section of a catalog merge file.
 
 ### Fixed
 - Per-user winget packages install for the signed-in user; package manager steps have time limits and their whole process tree is stopped when one is hit.
 - A VM no longer goes to sleep during a long install.
 - An Intel Mac gets a plain message naming the supported computers; the installer picks the right build under Rosetta.
 - Large downloads show progress.
+- Stopping `fenpod` (Ctrl-C) or a host time limit stops the install running in the VM instead of leaving it behind.
+- A second software install is refused while one runs in the same VM.
+- A saved install with software is found again on rebuild (its key changed after the files were copied to the guest).
+- `catalog show bundle:<id>` works with the name `catalog search` prints; `image recommend` says when it suggests a free evaluation edition.
+- The Homebrew formula installs the guest files with the program; a brew-installed `fenpod` used to fail to find them.
+- `image list` finds ISOs in linked folders.
 
 ### Extension points
 - Saved installs (`ext.InstalledDiskCache`) and partial driver downloads (`virtio.RegisterDriverTreeFetcher`). Community registers neither and behaves as before.
