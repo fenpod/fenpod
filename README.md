@@ -1,5 +1,7 @@
 # Fenpod
 
+*Fenpod (say FEN-pod): **fen-** from *fenêtre* / *Fenster* / *finestra* (window), plus **pod**, a disposable unit.*
+
 **Windows testing, the UNIX way.** **Fenpod** is a **CLI-first** tool to create and manage **disposable local Windows environments** on **macOS and Linux** — for installer testing, GUI debugging, cross-platform builds, and automation — without cloud VMs or manual hypervisor wrangling. You drive it with the **`fenpod`** CLI ([**`fenpod`**](https://github.com/fenpod/fenpod) on GitHub).
 
 **Documentation:** [https://fenpod.com](https://fenpod.com) — **[Getting started](https://fenpod.com/onboarding)** · [Install](https://fenpod.com/install) · [Windows ISO](https://fenpod.com/windows-iso) (before any VM). Canonical sources: [`docs/onboarding.md`](docs/onboarding.md), [`docs/windows-iso.md`](docs/windows-iso.md), [`packaging/README.md`](packaging/README.md). Maintainer docs: [`docs/BRANDING.md`](docs/BRANDING.md), [`docs/architecture/`](docs/architecture/), [`RELEASING.md`](RELEASING.md).
