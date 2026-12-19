@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -131,4 +132,13 @@ func installedWhen(spec installedWhenSpec, probes installedProbes) (installed bo
 		seen = append(seen, path)
 	}
 	return len(seen) > 0, strings.Join(seen, ", ")
+}
+
+// registryIntegerString is how a REG_DWORD or REG_QWORD value is compared with
+// not_in: its unsigned decimal form.
+func registryIntegerString(n uint64, err error) (string, bool) {
+	if err != nil {
+		return "", false
+	}
+	return strconv.FormatUint(n, 10), true
 }
