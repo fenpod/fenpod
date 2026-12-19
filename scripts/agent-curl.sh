@@ -215,4 +215,4 @@ for a in "$@"; do
   FILTERED+=("$a")
 done
 
-exec curl -sS -H "$AUTH_HEADER" "${CURL_ARGS[@]}" "$TARGET" "${FILTERED[@]}"
+exec curl -sS -H "$AUTH_HEADER" ${CURL_ARGS[@]+"${CURL_ARGS[@]}"} "$TARGET" ${FILTERED[@]+"${FILTERED[@]}"}
