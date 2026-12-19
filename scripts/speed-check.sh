@@ -7,7 +7,9 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FENPOD="${FENPOD:-fenpod}"
+# Default: this checkout's own build (built on first use), so the code you
+# checked out is what gets measured, not an older installed fenpod.
+FENPOD="${FENPOD:-$REPO_ROOT/scripts/fenpod}"
 PROJECT="$REPO_ROOT/projects/dev-minimal"
 VM_NAME="fenpod-speed-check"
 WINDOWS_ISO=""
@@ -30,7 +32,14 @@ Options:
   -h, --help          Show this help
 
 Environment:
-  FENPOD              fenpod binary to test (default: fenpod on PATH)
+  FENPOD              fenpod binary to test (default: this checkout's
+                      scripts/fenpod, built with Go on first use)
+
+Pro (saved installs, so the second build is a fast rebuild): put the Pro
+overlay in this checkout first, then run with FENPOD_PRO_DEV=1:
+  FENPOD_PRO_ROOT=../fenpod-pro scripts/sync-pro-overlay.sh pull
+  FENPOD_PRO_DEV=1 scripts/speed-check.sh --windows-iso ISO
+Without it the Community edition runs, and the second build is a full one.
 USAGE
 }
 
@@ -72,10 +81,15 @@ if ! command -v "$FENPOD" >/dev/null 2>&1; then
   echo "error: $FENPOD not found (set FENPOD=/path/to/fenpod)" >&2
   exit 2
 fi
+# Build now (scripts/fenpod builds on first use), so a missing Go shows here.
+if ! version_line="$("$FENPOD" version 2>/dev/null | head -n 1)" || [ -z "$version_line" ]; then
+  echo "error: could not run $FENPOD (to build from this checkout, install Go: https://go.dev/dl/)" >&2
+  exit 2
+fi
 
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/fenpod-speed-check.XXXXXX")"
 echo "Host:    $(uname -s) $(uname -m)"
-echo "Fenpod:  $("$FENPOD" version 2>/dev/null | head -n 1)"
+echo "Fenpod:  $version_line"
 echo "Project: $PROJECT"
 echo "VM:      $VM_NAME (destroyed and rebuilt $RUNS time(s))"
 echo "Logs:    $OUT"
