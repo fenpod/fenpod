@@ -256,14 +256,14 @@ func TestTrackerNotifications(t *testing.T) {
 		t.Fatalf("too early: %+v", notes)
 	}
 	started := tr.Update(busy, at(6))
-	if len(started) != 1 || started[0].Title != "Started" || started[0].Body != busy.Task {
+	if len(started) != 1 || started[0].Title != "Started" || started[0].Body != taskWords(busy.Task) {
 		t.Fatalf("start: %+v", started)
 	}
 	if notes := tr.Update(busy, at(8)); len(notes) != 0 {
 		t.Fatalf("announce once: %+v", notes)
 	}
 	finished := tr.Update(idle, at(10))
-	if len(finished) != 1 || finished[0].Title != "Finished" || finished[0].Body != busy.Task {
+	if len(finished) != 1 || finished[0].Title != "Finished" || finished[0].Body != taskWords(busy.Task) {
 		t.Fatalf("finish: %+v", finished)
 	}
 	if notes := tr.Update(idle, at(12)); len(notes) != 0 {

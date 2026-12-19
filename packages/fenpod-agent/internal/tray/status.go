@@ -434,13 +434,13 @@ func (t *Tracker) Update(cur View, now time.Time) []Note {
 	}
 	if cur.Task != prev.Task {
 		if t.announced != "" {
-			notes = append(notes, Note{Title: "Finished", Body: t.announced, Level: LevelIdle})
+			notes = append(notes, Note{Title: "Finished", Body: taskWords(t.announced), Level: LevelIdle})
 			t.announced = ""
 		}
 		t.taskSince = now
 	}
 	if cur.Task != "" && t.announced != cur.Task && now.Sub(t.taskSince) >= announceAfter {
-		notes = append(notes, Note{Title: "Started", Body: cur.Task, Level: LevelBusy})
+		notes = append(notes, Note{Title: "Started", Body: taskWords(cur.Task), Level: LevelBusy})
 		t.announced = cur.Task
 	}
 	if cur.Level == LevelWarn && prev.Level != LevelWarn && prev.Level != LevelOffline && cur.Task == "" {
