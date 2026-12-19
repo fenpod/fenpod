@@ -31,6 +31,7 @@ Host CLI 0.1.2, guest agent 0.1.3.
 ### Fixed
 - Per-user winget packages install for the signed-in user (waiting up to three minutes for the desktop sign-in after a restart; the agent writes that user's winget settings with the user's own rights); package manager steps have time limits and their whole process tree is stopped when one is hit.
 - A VM no longer goes to sleep during a long install.
+- The agent's check of the Windows Installer lock can no longer leave the lock held (which would block every later install).
 - Windows is not considered quiet while a Windows Installer transaction is still open (for example an install resumed after a restart), so the next package no longer fails with error 1618 and Windows is not restarted in the middle of it. After a restart, the guest is ready only on a positive signal, not because its status stopped answering.
 - Saving the VM for rebuilds never interrupts a slow shutdown with a reset; `project up --vm-only` only warns when the optional save cannot run.
 - An Intel Mac gets a plain message naming the supported computers; the installer picks the right build under Rosetta.
@@ -42,7 +43,7 @@ Host CLI 0.1.2, guest agent 0.1.3.
 - The guest status names what is happening now ("Software install" once Windows is set up, phases and tasks in words) and shows the program being waited on without its folder path. Its progress no longer jumps back to "first restart" while the VM is saved after the software install, and a wait for a restart reads "Windows is restarting" instead of a request error.
 - Rebuilding a running VM no longer fails now and then with "still running after stop": a VM busy with disk I/O can take more than five seconds to end, and Fenpod now waits for it (up to 30 seconds).
 - Stopping `fenpod` (Ctrl-C) or a host time limit stops the install running in the VM instead of leaving it behind, and says so only when the VM confirmed it.
-- A second software install is refused while one runs in the same VM; the host's own retry of the running install waits for it instead.
+- A second software install is refused while one runs in the same VM; the host's own retry of the running install waits for it instead, and a retry that arrives just after it finished gets its result rather than installing everything again.
 - A saved install with software is found again on rebuild (its key changed after the files were copied to the guest).
 - `catalog show bundle:<id>` works with the name `catalog search` prints; `image recommend` says when it suggests a free evaluation edition.
 - The Homebrew formula installs the guest files with the program; a brew-installed `fenpod` used to fail to find them.

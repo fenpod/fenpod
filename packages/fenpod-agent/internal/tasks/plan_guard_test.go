@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/catalog"
 )
 
 func TestPlanGuardAllowsOnePlanAtATime(t *testing.T) {
@@ -53,5 +55,44 @@ func TestPlanGuardSameRunAttaches(t *testing.T) {
 		t.Fatal("expected attach")
 	} else if _, ok := a3.wait(cctx); ok {
 		t.Fatal("wait must stop when the context ends")
+	}
+}
+
+func TestPlanGuardReturnsTheResultOfAJustFinishedRun(t *testing.T) {
+	var g planGuard
+	now := time.Now()
+	release, _, _ := g.begin("run-1", now)
+	release(TaskResult{Mode: TaskModeSync, OK: true, ExitCode: 0})
+
+	rel, attach, busy := g.begin("run-1", now)
+	if busy != "" || rel != nil || attach == nil {
+		t.Fatalf("a re-post right after the end must get the finished result, not run again: busy=%q", busy)
+	}
+	res, ok := attach.wait(context.Background())
+	if !ok || !res.OK {
+		t.Fatalf("result: %+v", res)
+	}
+	// Another run starts normally, and the kept result is not given to it.
+	if r2, a2, busy := g.begin("run-2", now); r2 == nil || a2 != nil || busy != "" {
+		t.Fatalf("another run must start: busy=%q", busy)
+	}
+}
+
+func TestPlanGuardKeepsNoResultThatAskedForARestart(t *testing.T) {
+	var g planGuard
+	now := time.Now()
+	release, _, _ := g.begin("run-1", now)
+	release(TaskResult{Mode: TaskModeSync, OK: true, ExitCode: catalog.CatalogRebootExit})
+	if rel, attach, _ := g.begin("run-1", now); rel == nil || attach != nil {
+		t.Fatal("after a restart request the same run must run again")
+	}
+}
+
+func TestPlanGuardForgetsAnOldResult(t *testing.T) {
+	var g planGuard
+	release, _, _ := g.begin("run-1", time.Now())
+	release(SyncOK(nil))
+	if rel, attach, _ := g.begin("run-1", time.Now().Add(finishedRunKept+time.Minute)); rel == nil || attach != nil {
+		t.Fatal("a result older than the keep time must not be reused")
 	}
 }

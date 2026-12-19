@@ -3,6 +3,7 @@
 package setup
 
 import (
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -176,7 +177,22 @@ func busyProcesses() (busy, resident []string, desktop bool) {
 
 // probeMSIExecuteMutex looks at Global\_MSIExecute, which Windows Installer holds
 // for the whole of an install transaction.
+//
+// A free mutex is taken and given straight back. Ownership of a Windows mutex
+// belongs to an OS thread, so the probe runs on a goroutine locked to its own
+// thread that is never unlocked: when the goroutine ends, Go ends that thread,
+// and Windows frees any mutex the thread still owned (a release that failed
+// can never leave the Installer lock held by the agent).
 func probeMSIExecuteMutex() probeState {
+	result := make(chan probeState, 1)
+	go func() {
+		runtime.LockOSThread() // never unlocked: see above
+		result <- probeMSIExecuteMutexOnThisThread()
+	}()
+	return <-result
+}
+
+func probeMSIExecuteMutexOnThisThread() probeState {
 	name, _ := windows.UTF16PtrFromString(`Global\_MSIExecute`)
 	h, err := windows.OpenMutex(windows.SYNCHRONIZE, false, name)
 	if err == windows.ERROR_FILE_NOT_FOUND {
@@ -194,7 +210,9 @@ func probeMSIExecuteMutex() probeState {
 		return probePresent
 	case ev == windows.WAIT_OBJECT_0 || ev == windows.WAIT_ABANDONED:
 		// Nobody held it; give it straight back.
-		windows.ReleaseMutex(h)
+		if windows.ReleaseMutex(h) != nil {
+			return probeUnknown // the thread ends with the goroutine and frees it
+		}
 		return probeAbsent
 	}
 	return probeUnknown

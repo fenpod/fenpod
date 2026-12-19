@@ -307,6 +307,7 @@ func applyGuestCatalogPlan(opts ApplyOptions, rec *timing.Recorder) ApplyResult 
 	var busyStart time.Time
 catalogPlanLoop:
 	for rebootPass = 0; rebootPass < maxRebootPasses; rebootPass++ {
+		busyStart = time.Time{} // each busy episode gets the whole plan time limit
 		for attempt := 1; attempt <= catalogPlanInterruptAttempts; attempt++ {
 			task = client.RunCatalogPlanTask(plan, agent.CatalogPlanTaskOptions{
 				LogPath:  opts.LogPath,
@@ -329,6 +330,7 @@ catalogPlanLoop:
 				}
 				break
 			}
+			busyStart = time.Time{}
 			if catalogPlanInterrupted(task) && attempt < catalogPlanInterruptAttempts {
 				fmt.Fprintf(os.Stderr,
 					"Catalog-plan interrupted (exit=%d job=%s); retry %d/%d…\n",

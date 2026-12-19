@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/catalog"
 )
 
 // planGuard lets one catalog plan run at a time. Two plans at once would run two
@@ -19,7 +21,18 @@ type planGuard struct {
 	run   *planRun
 	since time.Time
 	runID string
+
+	// The last plan that ended, kept for a while so a re-post of its run id
+	// that arrives just after the end gets its result instead of running every
+	// install again. A plan that asked for a restart is not kept: the host
+	// re-posts its run id on purpose after the restart.
+	last     *planRun
+	lastID   string
+	lastDone time.Time
 }
+
+// finishedRunKept is how long the result of the last plan answers a re-post.
+const finishedRunKept = 15 * time.Minute
 
 // planRun is one running plan; done is closed once result is set.
 type planRun struct {
@@ -58,6 +71,9 @@ func (g *planGuard) begin(runID string, now time.Time) (release func(TaskResult)
 			which, now.Sub(g.since).Round(time.Second),
 		)
 	}
+	if runID != "" && runID == g.lastID && g.last != nil && now.Sub(g.lastDone) < finishedRunKept {
+		return nil, g.last, "" // already finished: its result is ready
+	}
 	run := &planRun{done: make(chan struct{})}
 	g.run, g.since, g.runID = run, now, runID
 	return func(res TaskResult) {
@@ -67,6 +83,10 @@ func (g *planGuard) begin(runID string, now time.Time) (release func(TaskResult)
 		close(run.done)
 		if g.run == run {
 			g.run = nil
+			g.last, g.lastID, g.lastDone = nil, "", time.Time{}
+			if runID != "" && res.ExitCode != catalog.CatalogRebootExit {
+				g.last, g.lastID, g.lastDone = run, runID, time.Now()
+			}
 		}
 	}, nil, ""
 }
