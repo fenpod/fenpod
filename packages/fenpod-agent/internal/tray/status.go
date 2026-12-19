@@ -215,18 +215,18 @@ func Summarize(st Status, fetchErr error) View {
 	if prog != nil && (prog.OverallPct > 0 || prog.TaskPct > 0 || prog.Phase != "") && !deployTerminal {
 		pv := ProgressView{
 			Present:    true,
-			Title:      deployTitle(prog.Operation),
+			Title:      deployTitle(prog.Operation, prog.Phase),
 			OverallPct: clampPct(prog.OverallPct),
 			TaskPct:    clampPct(prog.TaskPct),
-			Phase:      prog.Phase,
+			Phase:      phaseLabel(prog.Phase),
 			PhaseIndex: prog.PhaseIndex,
 			PhaseCount: prog.PhaseCount,
-			TaskLabel:  firstNonEmpty(prog.TaskLabel, "task"),
+			TaskLabel:  phaseLabel(firstNonEmpty(prog.TaskLabel, "task")),
 			Waiting:    prog.TaskStatus == "waiting",
 		}
 		if pv.Waiting {
 			wait := firstNonEmpty(st.Activity.Activity.WaitingOn, prog.Message, "wait")
-			pv.TaskHint = "Waiting: " + truncate(wait, 60)
+			pv.TaskHint = "Waiting: " + truncate(shortCommand(wait), 60)
 		} else if prog.Message != "" {
 			pv.TaskHint = prog.Message
 		}
@@ -479,11 +479,57 @@ func formatDuration(seconds int) string {
 	return fmt.Sprintf("%dh %02dm", seconds/3600, (seconds%3600)/60)
 }
 
-// deployTitle names the deploy for the popup heading: a from-scratch run
-// installs Windows; anything else installs software in an existing guest.
-func deployTitle(operation string) string {
-	if strings.TrimSpace(operation) == "from-scratch" {
-		return "Windows setup"
+// deployTitle names what the deploy is doing now for the popup heading. A
+// from-scratch run installs Windows first and software afterwards; anything
+// else installs software in an existing guest.
+func deployTitle(operation, phase string) string {
+	if strings.TrimSpace(operation) != "from-scratch" {
+		return "Software install"
 	}
-	return "Software install"
+	switch strings.TrimSpace(phase) {
+	case "catalog-plan", "guest-packages":
+		return "Software install"
+	case "verify":
+		return "Final checks"
+	}
+	return "Windows setup"
+}
+
+// phaseLabels are the words shown for the host's phase ids.
+var phaseLabels = map[string]string{
+	"create-vm":         "create the VM",
+	"wait-guest":        "Windows Setup",
+	"post-setup-reboot": "first restart",
+	"catalog-plan":      "software packages",
+	"guest-packages":    "project scripts",
+	"verify":            "checks",
+}
+
+// phaseLabel turns a phase id into words; anything else is shown as it is.
+func phaseLabel(id string) string {
+	if label, ok := phaseLabels[strings.TrimSpace(id)]; ok {
+		return label
+	}
+	return id
+}
+
+// shortCommand drops the folder of the program a command line starts with:
+// the popup has room for "winget.exe install --id Git.Git", not for the path
+// in front of it. Text that does not start with a program path is unchanged.
+func shortCommand(s string) string {
+	s = strings.TrimSpace(s)
+	lower := strings.ToLower(s)
+	end := strings.Index(lower, ".exe")
+	if end < 0 {
+		return s
+	}
+	end += len(".exe")
+	program := strings.Trim(s[:end], `"`)
+	if !strings.ContainsAny(program, `\/`) {
+		return s
+	}
+	if i := strings.LastIndexAny(program, `\/`); i >= 0 {
+		program = program[i+1:]
+	}
+	return strings.TrimSpace(program + " " + strings.TrimSpace(strings.TrimPrefix(s[end:], `"`)))
 }

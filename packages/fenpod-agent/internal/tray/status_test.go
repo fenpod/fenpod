@@ -92,7 +92,7 @@ func TestSummarizeDeployProgress(t *testing.T) {
 	if !v.Progress.Present || v.Progress.OverallPct != 42 || v.Progress.TaskPct != 67 {
 		t.Fatalf("progress: %+v", v.Progress)
 	}
-	if v.Progress.Phase != "guest-packages" || v.Progress.PhaseIndex != 4 || v.Progress.PhaseCount != 6 {
+	if v.Progress.Phase != "project scripts" || v.Progress.PhaseIndex != 4 || v.Progress.PhaseCount != 6 {
 		t.Fatalf("phase: %+v", v.Progress)
 	}
 	if !v.Progress.Waiting || !strings.Contains(v.Progress.TaskHint, "Waiting: reboot") {
@@ -425,7 +425,52 @@ func TestSummarizeStaleDeployFrameWithRunningTask(t *testing.T) {
 }
 
 func TestDeployTitle(t *testing.T) {
-	if deployTitle("from-scratch") != "Windows setup" || deployTitle("apply-guest") != "Software install" || deployTitle("") != "Software install" {
+	if deployTitle("from-scratch", "wait-guest") != "Windows setup" || deployTitle("apply-guest", "") != "Software install" || deployTitle("", "") != "Software install" {
 		t.Fatal("deployTitle")
+	}
+}
+
+func TestDeployTitleFollowsThePhaseOfAFromScratchRun(t *testing.T) {
+	for phase, want := range map[string]string{
+		"create-vm":         "Windows setup",
+		"wait-guest":        "Windows setup",
+		"post-setup-reboot": "Windows setup",
+		"catalog-plan":      "Software install",
+		"guest-packages":    "Software install",
+		"verify":            "Final checks",
+		"":                  "Windows setup",
+	} {
+		if got := deployTitle("from-scratch", phase); got != want {
+			t.Errorf("from-scratch, phase %q: %q, want %q", phase, got, want)
+		}
+	}
+	if got := deployTitle("apply-guest", "wait-guest"); got != "Software install" {
+		t.Errorf("apply-guest: %q", got)
+	}
+}
+
+func TestPhaseLabel(t *testing.T) {
+	if phaseLabel("catalog-plan") != "software packages" || phaseLabel("wait-guest") != "Windows Setup" {
+		t.Fatal("known phase ids are shown in words")
+	}
+	// A task label that is not a phase id (a package name) is shown as it is.
+	if phaseLabel("git") != "git" || phaseLabel("") != "" {
+		t.Fatal("other labels are unchanged")
+	}
+}
+
+func TestShortCommand(t *testing.T) {
+	cases := map[string]string{
+		`C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.26.509.0_x64__8wekyb3d8bbwe\winget.exe install --id Git.Git --silent`: "winget.exe install --id Git.Git --silent",
+		`"C:\Program Files\Git\bin\git.exe" --version`: "git.exe --version",
+		`C:\Windows\System32\msiexec.exe`:              "msiexec.exe",
+		"winget.exe install --id Git.Git":              "winget.exe install --id Git.Git",
+		"catalog step powershell-7 (winget)":           "catalog step powershell-7 (winget)",
+		"":                                             "",
+	}
+	for in, want := range cases {
+		if got := shortCommand(in); got != want {
+			t.Errorf("shortCommand(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

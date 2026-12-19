@@ -35,6 +35,7 @@ Host CLI 0.1.2, guest agent 0.1.3.
 - winget works on a Windows without the Visual C++ runtime. A project whose first package came from winget failed with exit 0xC0000135 unless `vc-redist-x64` was listed before it.
 - A winget id that does not exist is an error. It was reported as "already present", so a misspelled package looked installed.
 - The check for "already installed" works on the first winget call of a new Windows (it failed on the unaccepted source agreements).
+- The guest status names what is happening now ("Software install" once Windows is set up, phases in words) and shows the program being waited on without its folder path.
 - Stopping `fenpod` (Ctrl-C) or a host time limit stops the install running in the VM instead of leaving it behind.
 - A second software install is refused while one runs in the same VM.
 - A saved install with software is found again on rebuild (its key changed after the files were copied to the guest).
