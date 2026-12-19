@@ -16,11 +16,7 @@ const AgentTokenFile = "token.txt"
 // Fingerprint returns the 16-char cache key (source + Autounattend + optional viostor/staging).
 func Fingerprint(sourceISO, autounattendXML, driverTree, provisioningStaging string) (string, error) {
 	h := sha256.New()
-	abs, err := filepath.Abs(sourceISO)
-	if err != nil {
-		abs = sourceISO
-	}
-	h.Write([]byte(abs))
+	h.Write([]byte(stableISOPath(sourceISO)))
 	st, err := os.Stat(sourceISO)
 	if err != nil {
 		return "", fmt.Errorf("source ISO: %w", err)
@@ -47,11 +43,7 @@ func Fingerprint(sourceISO, autounattendXML, driverTree, provisioningStaging str
 func MinimalFingerprint(sourceISO, driverTree, provisioningStaging string) (string, error) {
 	h := sha256.New()
 	h.Write([]byte(MinimalFingerprintSalt))
-	abs, err := filepath.Abs(sourceISO)
-	if err != nil {
-		abs = sourceISO
-	}
-	h.Write([]byte(abs))
+	h.Write([]byte(stableISOPath(sourceISO)))
 	st, err := os.Stat(sourceISO)
 	if err != nil {
 		return "", fmt.Errorf("source ISO: %w", err)
@@ -135,4 +127,19 @@ func hashTree(h io.Writer, root string) error {
 		}
 	}
 	return nil
+}
+
+// stableISOPath is the source ISO path used in the fingerprint. Symlinks are
+// resolved, so an ISO reached through a versioned runtime folder that links to
+// a shared data folder keeps the same key across upgrades. Two different files
+// still never share a resolved path.
+func stableISOPath(sourceISO string) string {
+	abs, err := filepath.Abs(sourceISO)
+	if err != nil {
+		abs = sourceISO
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	return abs
 }
