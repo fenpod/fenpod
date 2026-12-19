@@ -19,3 +19,6 @@ func CurrentUser() (User, error) { return User{}, ErrNoConsole }
 func RunAsUser(context.Context, string, []string, string) (int, error) {
 	return 1, ErrNoConsole
 }
+
+// AsUser reports that no console session exists.
+func AsUser(func() error) error { return ErrNoConsole }

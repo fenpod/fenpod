@@ -42,7 +42,12 @@ func wingetInstallPerUser(ctx context.Context, pkg string, args []string, log fu
 	defer os.Remove(out)
 	// Same direct downloader for the user's own winget (the user's choice wins).
 	if value, manage := wingetDownloaderChoice(os.Getenv("FENPOD_WINGET_DOWNLOADER")); manage {
-		if _, err := applyUserWingetDownloader(user.ProfileDir, userWingetSettingsPath(user.ProfileDir), value); err != nil {
+		// Written as the user (their rights, their junctions), after refusing any
+		// junction or link on the way.
+		if err := consolesession.AsUser(func() error {
+			_, err := applyUserWingetDownloader(user.ProfileDir, userWingetSettingsPath(user.ProfileDir), value)
+			return err
+		}); err != nil {
 			log("winget: could not set the downloader for " + user.Name + ": " + err.Error())
 		}
 	}
