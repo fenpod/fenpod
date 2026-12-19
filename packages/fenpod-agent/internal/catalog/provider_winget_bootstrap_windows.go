@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -86,9 +87,8 @@ func ensureWingetRuntimeOnPath(wingetExe string) {
 }
 
 func lookupWingetCommand() string {
-	if exe := resolveWingetViaPowerShell(); exe != "" {
-		return exe
-	}
+	// Cheap lookups first. Asking PowerShell (last) costs about two seconds: for a
+	// service account it ends in a search through the whole WindowsApps folder.
 	if commandExists("winget.exe") {
 		path, err := exec.LookPath("winget.exe")
 		if err == nil && fileExists(path) {
@@ -101,24 +101,38 @@ func lookupWingetCommand() string {
 			return candidate
 		}
 	}
-	windir := strings.TrimSpace(os.Getenv("WINDIR"))
-	if windir == "" {
-		windir = `C:\Windows`
+	programFiles := strings.TrimSpace(os.Getenv("ProgramFiles"))
+	if programFiles == "" {
+		programFiles = `C:\Program Files`
 	}
-	patterns := []string{
-		filepath.Join(windir, "Program Files", "WindowsApps", "Microsoft.DesktopAppInstaller_*", "winget.exe"),
-		filepath.Join(windir, "Program Files", "WindowsApps", "Microsoft.DesktopAppInstaller_*_*", "winget.exe"),
-		filepath.Join(windir, "Program Files", "WindowsApps", "Microsoft.DesktopAppInstaller_*", "WinGet", "winget.exe"),
-	}
-	for _, pattern := range patterns {
+	var found []string
+	for _, pattern := range []string{
+		filepath.Join(programFiles, "WindowsApps", appInstallerPackagePrefix+"*", "winget.exe"),
+		filepath.Join(programFiles, "WindowsApps", appInstallerPackagePrefix+"*", "WinGet", "winget.exe"),
+	} {
 		matches, _ := filepath.Glob(pattern)
 		for _, match := range matches {
 			if fileExists(match) {
-				return match
+				found = append(found, match)
 			}
 		}
 	}
-	return ""
+	if exe := newestWingetExe(found, wingetArchOfThisProcess()); exe != "" {
+		return exe
+	}
+	return resolveWingetViaPowerShell()
+}
+
+// wingetArchOfThisProcess is the package architecture name of the agent's own build.
+func wingetArchOfThisProcess() string {
+	switch runtime.GOARCH {
+	case "amd64":
+		return "x64"
+	case "386":
+		return "x86"
+	default:
+		return runtime.GOARCH
+	}
 }
 
 func resolveWingetViaPowerShell() string {

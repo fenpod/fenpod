@@ -13,6 +13,7 @@ Host CLI 0.1.2, guest agent 0.1.3.
 - `project up` ends with "Where the time went", one line per phase.
 - A software install no longer starts Windows servicing by itself: the check for winget looks for the program on disk first.
 - WebView2 is not installed again on Windows 11, where it is already present but hidden from winget (about 80 seconds). Packages can declare how to recognise an existing install with `installed_when`.
+- Checking a list of winget packages that are already installed asks winget once for the whole list, not once per package, and winget itself is found without a two-second PowerShell search.
 - `project up` no longer ends with a fixed 6-second wait: it waits until the guest has read the final status, or not at all when nothing in the guest reads it. "Where the time went" now adds up to the whole run.
 - The time limit of a software install follows its packages (it was one hour for everything); Visual Studio gets its own.
 - A release install keeps downloaded Windows ISOs, the prepared install image and the caches when Fenpod is upgraded (`~/.fenpod/data`). They used to sit inside the versioned runtime folder and were downloaded and built again.

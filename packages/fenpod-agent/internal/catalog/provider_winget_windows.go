@@ -49,6 +49,13 @@ func wingetInstall(ctx context.Context, install InstallSpec, log func(string), p
 		return StepResult{}, fmt.Errorf("winget.exe not found after App Installer bootstrap — %s", hint)
 	}
 
+	loadWingetInstalled(ctx, wingetExe, state, log)
+	if state.listedAsInstalled(pkg) {
+		log("winget: " + pkg + " already installed - skip")
+		progress("skipped", pkg+" already installed")
+		return StepResult{Status: "skipped", ExitCode: 0}, nil
+	}
+
 	// Without accepting the source agreements the very first winget call on a
 	// new Windows answers with the agreement text, and nothing counts as installed.
 	listOut, _ := exec.CommandContext(ctx, wingetExe, "list", "--id", pkg, "-e",

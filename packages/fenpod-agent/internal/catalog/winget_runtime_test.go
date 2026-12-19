@@ -81,3 +81,32 @@ func TestCompareDottedVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestNewestWingetExe(t *testing.T) {
+	apps := `C:\Program Files\WindowsApps\`
+	old := apps + `Microsoft.DesktopAppInstaller_1.21.3482.0_x64__8wekyb3d8bbwe\winget.exe`
+	current := apps + `Microsoft.DesktopAppInstaller_1.26.509.0_x64__8wekyb3d8bbwe\winget.exe`
+	arm := apps + `Microsoft.DesktopAppInstaller_1.27.100.0_arm64__8wekyb3d8bbwe\winget.exe`
+	nested := apps + `Microsoft.DesktopAppInstaller_1.26.509.0_x64__8wekyb3d8bbwe\WinGet\winget.exe`
+
+	if got := newestWingetExe([]string{old, current, arm}, "x64"); got != current {
+		t.Errorf("x64: got %q", got)
+	}
+	// The architecture of the agent wins over a newer package of another one.
+	if got := newestWingetExe([]string{current, arm}, "arm64"); got != arm {
+		t.Errorf("arm64: got %q", got)
+	}
+	// No package of this architecture: any is better than none.
+	if got := newestWingetExe([]string{old, current}, "arm64"); got != current {
+		t.Errorf("fallback: got %q", got)
+	}
+	if got := newestWingetExe([]string{nested}, "x64"); got != nested {
+		t.Errorf("nested: got %q", got)
+	}
+	if got := newestWingetExe([]string{`C:\Tools\winget.exe`}, "x64"); got != "" {
+		t.Errorf("not in a package folder: got %q", got)
+	}
+	if got := newestWingetExe(nil, "x64"); got != "" {
+		t.Errorf("none: got %q", got)
+	}
+}

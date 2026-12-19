@@ -58,6 +58,37 @@ func wingetRuntimeDir(arch string, windowsAppsFolders []string) string {
 	return best
 }
 
+// newestWingetExe picks among winget.exe files in App Installer package folders
+// the one of the newest package, preferring the given architecture.
+func newestWingetExe(candidates []string, arch string) string {
+	best, bestVersion, bestMatches := "", "", false
+	for _, exe := range candidates {
+		version, matches := "", false
+		for dir := filepath.Dir(winPath(exe)); ; dir = filepath.Dir(dir) {
+			base := filepath.Base(dir)
+			if strings.HasPrefix(base, appInstallerPackagePrefix) {
+				if parts := strings.Split(base, "_"); len(parts) >= 3 {
+					version, matches = parts[1], strings.EqualFold(parts[2], arch)
+				}
+				break
+			}
+			if parent := filepath.Dir(dir); parent == dir || base == "." || base == "" {
+				break
+			}
+		}
+		if version == "" {
+			continue
+		}
+		better := best == "" ||
+			(matches && !bestMatches) ||
+			(matches == bestMatches && compareDottedVersions(version, bestVersion) > 0)
+		if better {
+			best, bestVersion, bestMatches = exe, version, matches
+		}
+	}
+	return best
+}
+
 // compareDottedVersions orders versions such as 14.0.33728.0 by their numbers.
 func compareDottedVersions(a, b string) int {
 	as, bs := strings.Split(a, "."), strings.Split(b, ".")
