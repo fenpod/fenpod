@@ -14,5 +14,6 @@ func defaultVerifyGuestProtocols(c *agent.Client) error {
 	if c == nil {
 		return nil
 	}
-	return c.CheckGuestProtocols(12 * time.Second)
+	// One unanswered request is not a broken agent: see WaitGuestProtocols.
+	return c.WaitGuestProtocols(5*time.Second, 90*time.Second)
 }

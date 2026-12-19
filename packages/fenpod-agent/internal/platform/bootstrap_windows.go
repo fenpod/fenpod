@@ -28,6 +28,17 @@ func Bootstrap(opts BootstrapOptions) error {
 		return fmt.Errorf("resolve executable: %w", err)
 	}
 	destExe := filepath.Join(paths.ProgramFilesAgent, "fenpod-agent.exe")
+	// A second start of the same bootstrap (see bootstrap_stamp.go) must not take
+	// a working agent down.
+	stamp, stampErr := bootstrapStampOf(exe, opts.ConfigPath, opts.TokenPath)
+	if stampErr == nil && opts.InstallService &&
+		bootstrapAlreadyDone(paths.ProgramDataAgent, destExe, stamp) && agentServiceRunning(serviceName) {
+		if l, err := logging.New(filepath.Join(paths.ProgramDataAgent, "logs", "bootstrap.log"), "info"); err == nil {
+			l.Info("bootstrap already complete: same agent, configuration and token, service running - nothing to do")
+			l.Close()
+		}
+		return nil
+	}
 	if agentServiceExists(serviceName) {
 		_ = stopAgentService(serviceName)
 	}
@@ -116,6 +127,9 @@ func Bootstrap(opts BootstrapOptions) error {
 	}
 
 	_ = setup.ClearRebootPending(paths.ProgramDataAgent)
+	if stampErr == nil {
+		_ = saveBootstrapStamp(paths.ProgramDataAgent, stamp)
+	}
 	return writeBootstrapOK(paths.ProgramDataAgent)
 }
 

@@ -30,6 +30,7 @@ Host CLI 0.1.2, guest agent 0.1.3.
 - A VM no longer goes to sleep during a long install.
 - An Intel Mac gets a plain message naming the supported computers; the installer picks the right build under Rosetta.
 - Large downloads show progress.
+- A new Windows install no longer fails now and then with "guest protocol check: /v1/info unavailable". Windows starts the agent's setup twice on first boot; the second start took the working agent down for a few seconds, just as the host began to use it. The second start now leaves a working agent alone, and the host waits through a short agent restart.
 - winget works on a Windows without the Visual C++ runtime. A project whose first package came from winget failed with exit 0xC0000135 unless `vc-redist-x64` was listed before it.
 - A winget id that does not exist is an error. It was reported as "already present", so a misspelled package looked installed.
 - The check for "already installed" works on the first winget call of a new Windows (it failed on the unaccepted source agreements).

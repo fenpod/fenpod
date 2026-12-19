@@ -94,6 +94,25 @@ func agentServiceExists(name string) bool {
 	return ok
 }
 
+// agentServiceRunning reports whether the service exists and is running.
+func agentServiceRunning(name string) bool {
+	running := false
+	_ = withServiceManager(func(m *mgr.Mgr) error {
+		s, err := m.OpenService(name)
+		if err != nil {
+			return err
+		}
+		defer s.Close()
+		status, err := s.Query()
+		if err != nil {
+			return err
+		}
+		running = status.State == svc.Running
+		return nil
+	})
+	return running
+}
+
 func restartAgentService(name string) error {
 	_ = stopAgentService(name)
 	return startAgentService(name)
