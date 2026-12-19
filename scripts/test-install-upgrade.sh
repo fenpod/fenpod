@@ -63,9 +63,9 @@ for _ in $(seq 1 50); do
   sleep 0.1
 done
 
-install() {
+install() { # [tag]
   HOME="${home}" FENPOD_HOME="" WITH_HOST_TOOLS=0 NO_COLOR=1 \
-    FENPOD_RELEASES_BASE_URL="http://127.0.0.1:${port}" FENPOD_RELEASE_TAG=v9.9.9 \
+    FENPOD_RELEASES_BASE_URL="http://127.0.0.1:${port}" FENPOD_RELEASE_TAG="${1:-v9.9.9}" \
     bash "${REPO_ROOT}/packaging/install.sh" --release >"${WORK}/install.log" 2>&1 \
     || { cat "${WORK}/install.log" >&2; fail "install.sh --release failed"; }
 }
@@ -97,5 +97,26 @@ install
 expect_content "${data}/iso-drop/Server2025.iso" LATER-DOWNLOAD
 expect_content "${rt}/current/packages/windows-vm/iso-drop/Win11.iso" WINDOWS-ISO
 expect_content "${rt}/current/packages/windows-vm/image-manifest.json" '{"version":1,"images":[]}'
+
+# --- two older versions with the same file names: the current one must win -------
+# Reinstalling the version "current" points to must keep its own files, and the
+# other version's files must survive outside every runtime folder.
+home="${WORK}/home2"
+rt="${home}/.fenpod/runtime"
+data="${home}/.fenpod/data"
+for v in 9.9.8 9.9.9; do
+  mkdir -p "${rt}/${v}/packages/windows-vm/iso-drop" "${rt}/${v}/packages/windows-vm/cache"
+  echo '{"version":1,"images":[]}' > "${rt}/${v}/packages/windows-vm/image-manifest.json"
+  echo "ISO-${v}" > "${rt}/${v}/packages/windows-vm/iso-drop/Win11_arm64.iso"
+  echo "IMG-${v}" > "${rt}/${v}/packages/windows-vm/cache/fenpod-install-x.iso"
+done
+ln -s 9.9.9 "${rt}/current"
+install v9.9.9
+expect_content "${data}/iso-drop/Win11_arm64.iso" ISO-9.9.9
+expect_content "${data}/windows-vm-cache/fenpod-install-x.iso" IMG-9.9.9
+expect_content "${rt}/current/packages/windows-vm/iso-drop/Win11_arm64.iso" ISO-9.9.9
+expect_content "${data}/.previous-9.9.8/iso-drop/Win11_arm64.iso" ISO-9.9.8
+expect_content "${data}/.previous-9.9.8/windows-vm-cache/fenpod-install-x.iso" IMG-9.9.8
+[[ ! -e "${rt}/9.9.8/packages/windows-vm/iso-drop.previous" ]] || fail "leftovers kept inside 9.9.8"
 
 echo "ok: downloads and caches survive an upgrade and a reinstall"

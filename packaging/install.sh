@@ -280,8 +280,9 @@ RUNTIME_INSTALLED=""
 #   persist_runtime_data RUNTIME_VERSION_DIR [fresh]
 #
 # Existing folders are moved (never overwritten); what cannot be moved because
-# the name is already taken stays behind in "<folder>.previous". With "fresh"
-# (a bundle that was just unpacked: only its own files) such leftovers are dropped.
+# the name is already taken is moved to "$FENPOD_HOME/data/.previous-<version>/<name>"
+# (outside the runtime folder, so reinstalling that version cannot delete it). With
+# "fresh" (a bundle that was just unpacked: only its own files) such leftovers are dropped.
 persist_runtime_data() {
   local dir="$1" fresh="${2:-}" data="${FENPOD_HOME_DIR}/data"
   local pair rel name link target entry
@@ -303,8 +304,9 @@ persist_runtime_data() {
         if [[ -n "${fresh}" ]]; then
           rm -rf "${link}"
         else
-          rm -rf "${link}.previous"
-          mv "${link}" "${link}.previous"
+          mkdir -p "${data}/.previous-$(basename "${dir}")"
+          rm -rf "${data}/.previous-$(basename "${dir}")/${name}"
+          mv "${link}" "${data}/.previous-$(basename "${dir}")/${name}"
         fi
       fi
     fi
@@ -335,11 +337,22 @@ install_runtime_bundle() {
     exit 1
   fi
   # Rescue downloads and caches of every installed version first: a version from
-  # before this change kept them inside its own folder.
-  local other
-  for other in "${rt_root}"/*/; do
-    [[ -d "${other}" && ! -L "${other%/}" ]] || continue
-    persist_runtime_data "${other%/}"
+  # before this change kept them inside its own folder. The first rescued file of a
+  # name wins, so start with the version "current" points to, then newest first.
+  local other cur=""
+  [[ -L "${rt_root}/current" ]] && cur="$(readlink "${rt_root}/current")"
+  cur="${cur%/}"
+  cur="${cur##*/}"
+  for other in $( {
+    [[ -n "${cur}" && -d "${rt_root}/${cur}" ]] && echo "${cur}"
+    for other in "${rt_root}"/*/; do
+      other="${other%/}"
+      [[ -d "${other}" && ! -L "${other}" ]] || continue
+      other="${other##*/}"
+      [[ "${other}" == "${cur}" ]] || echo "${other}"
+    done | sort -t. -k1,1nr -k2,2nr -k3,3nr
+  } ); do
+    persist_runtime_data "${rt_root}/${other}"
   done
   rm -rf "${dest}"
   mv "${stage}/fenpod-runtime-${version}" "${dest}"

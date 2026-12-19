@@ -403,7 +403,7 @@ func FetchSourceToCache(source Source, repo, workspace string) (string, error) {
 	}
 	cache := SourceCachePath(repo, source.Name)
 	sigCache := SourceSignatureCachePath(repo, source.Name)
-	if err := os.MkdirAll(filepath.Dir(cache), 0o755); err != nil {
+	if err := paths.MkdirAll(filepath.Dir(cache), 0o755); err != nil {
 		return "", err
 	}
 

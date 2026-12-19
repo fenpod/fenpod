@@ -18,7 +18,7 @@ This repo ships a **Go host CLI** (`packages/fenpod`) and a **Go guest agent** (
 | Host CLI only | `./scripts/release-fenpod-host.sh` → same `fenpod-<os>-<arch>` + `SHA256SUMS` (no guest agent) |
 | Install from clone | `./install.sh` (→ `packaging/install.sh`; builds with Go from a checkout) or `--release` / `--from-dir dist/fenpod-host` → `~/.local/bin/fenpod` |
 | Host tools + CLI | `./install.sh` (default) or `fenpod setup-host --install` |
-| Homebrew | `brew install --HEAD ./packaging/homebrew/fenpod-go.rb` |
+| Homebrew | local tap: `brew tap-new "$USER/local"; cp packaging/homebrew/fenpod-go.rb "$(brew --repository "$USER/local")/Formula/"; brew install --HEAD "$USER/local/fenpod-go"` (see `packaging/README.md`) |
 
 CI (`fenpod-host` job) cross-compiles and uploads `dist/fenpod-host/` as a workflow artifact. Nothing is attached by hand: pushing a `v*` tag runs `.github/workflows/release.yml`, which builds the Community assets and creates the GitHub Release (see the checklist). `packaging/install.sh` downloads `releases/latest/download/fenpod-<os>-<arch>` and `fenpod-runtime-<version>.tar.gz` (or the tag in `FENPOD_RELEASE_TAG`) and verifies both against `SHA256SUMS`.
 
@@ -33,8 +33,9 @@ Community trees keep stub READMEs under `packages/sumex-ref-env` / `packages/tar
 3. **Offline checks:** `./scripts/run-tests.sh` (Go only); optionally `./scripts/e2e-qemu-local.sh` on a host with QEMU + ISO.
 4. **Git tag:** e.g. **`v0.1.0`** on the commit you publish (monorepo tag).
 5. **Build + publish:** pushing the `v*` tag runs **`.github/workflows/release.yml`**: host tests, then `FENPOD_VERSION=<tag> ./scripts/release-assets.sh` (4 host binaries with the tag injected as `main.version`, `fenpod-runtime-<version>.tar.gz` with guest assets + Windows agents, one `SHA256SUMS`), then `gh release create --generate-notes`. Dry-run locally with `FENPOD_VERSION=v0.1.0 ./scripts/release-assets.sh`. Licensing: Apache-2.0; full text in **`LICENSE`**, attribution in **`NOTICE`** (**Copyright 2026 Inoyu**).
+6. **Redeploy the site after tagging:** fenpod.com serves `image-manifest.json`, `image-manifest.json.sig`, the catalog and `install.sh` copied from this repository's `main` at site-deploy time. Once the release commit is on `main`, run the site's *Deploy* workflow (*Run workflow*, `workflow_dispatch`) and check that `https://fenpod.com/image-manifest.json.sig` is served; otherwise `fenpod update` on the new version refuses the image list ("signature check failed"). The site build stops if the manifest is present without its `.sig`.
 
-After a **tagged tarball** exists on GitHub, you can add a stable **`url` + `sha256`** to **`packaging/homebrew/fenpod-go.rb`** so **`brew install ./packaging/homebrew/fenpod-go.rb`** works without **`--HEAD`**.
+After a **tagged tarball** exists on GitHub, you can add a stable **`url` + `sha256`** to **`packaging/homebrew/fenpod-go.rb`** so **`brew install "$USER/local/fenpod-go"`** (after copying the updated formula into the local tap again) works without **`--HEAD`**.
 
 **Operator install docs:** **`packaging/README.md`** (canonical), repo-root **`install.sh`** (curl / clone entrypoint → **`packaging/install.sh`**; Go build or release binary), and the docs site **`/install`**. Public URL: **`https://fenpod.com/install`**.
 

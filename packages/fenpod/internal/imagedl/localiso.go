@@ -96,7 +96,7 @@ func saveLocalCatalog(vmDir string, doc localCatalogDoc) error {
 	}
 	raw = append(raw, '\n')
 	path := localISOCatalogPath(vmDir)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := paths.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 	return os.WriteFile(path, raw, 0o644)

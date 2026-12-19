@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/fenpod/fenpod/packages/fenpod/internal/paths"
 )
 
 var LookPath = exec.LookPath
@@ -75,7 +77,7 @@ func XorrisoArgv(isoRoot, outputISO, volumeID string) ([]string, error) {
 
 // BuildRepackedISO runs xorriso and checks minimum size.
 func BuildRepackedISO(isoRoot, outputISO string) error {
-	if err := os.MkdirAll(filepath.Dir(outputISO), 0o755); err != nil {
+	if err := paths.MkdirAll(filepath.Dir(outputISO), 0o755); err != nil {
 		return err
 	}
 	_ = os.Remove(outputISO)
