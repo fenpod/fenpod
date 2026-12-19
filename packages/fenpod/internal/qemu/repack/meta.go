@@ -100,3 +100,59 @@ func reusableCachedISO(output string, expected Metadata, opts Options) (Metadata
 	}
 	return stored, true
 }
+
+// VMInstallRecord is what a VM was built from: the fingerprint of its install
+// ISO and the agent token that ISO embeds. It lives in the VM's own .fenpod
+// folder, because the ISO sidecar is shared by every VM built from the same
+// media and another build may rewrite it while this VM installs.
+type VMInstallRecord struct {
+	Fingerprint string `json:"fingerprint"`
+	AgentToken  string `json:"agent_token"`
+}
+
+// VMInstallRecordPath is the record file inside vmDir.
+func VMInstallRecordPath(vmDir string) string {
+	return filepath.Join(vmDir, ".fenpod", "install-iso.json")
+}
+
+// WriteVMInstallRecord stores rec in vmDir (owner-readable only: it holds the token).
+func WriteVMInstallRecord(vmDir string, rec VMInstallRecord) error {
+	rec.Fingerprint = strings.TrimSpace(rec.Fingerprint)
+	rec.AgentToken = strings.TrimSpace(rec.AgentToken)
+	path := VMInstallRecordPath(vmDir)
+	if rec.Fingerprint == "" || rec.AgentToken == "" {
+		// Nothing safe to record: drop a stale record so it is not trusted.
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	raw, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	_ = os.Remove(tmp)
+	if err := os.WriteFile(tmp, append(raw, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// ReadVMInstallRecord loads the record written by WriteVMInstallRecord.
+func ReadVMInstallRecord(vmDir string) (VMInstallRecord, error) {
+	raw, err := os.ReadFile(VMInstallRecordPath(vmDir))
+	if err != nil {
+		return VMInstallRecord{}, err
+	}
+	var rec VMInstallRecord
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		return VMInstallRecord{}, err
+	}
+	rec.Fingerprint = strings.TrimSpace(rec.Fingerprint)
+	rec.AgentToken = strings.TrimSpace(rec.AgentToken)
+	return rec, nil
+}
