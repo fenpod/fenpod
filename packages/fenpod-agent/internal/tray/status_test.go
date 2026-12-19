@@ -211,7 +211,7 @@ func TestSummarizeIdleBusyOffline(t *testing.T) {
 		t.Fatalf("busy view: %+v", busy)
 	}
 	joined = strings.Join(busy.Details, "\n")
-	for _, want := range []string{"Running: fenpod.toolchain-install visual-studio - step 8/30", "Waiting on: vs_setup.exe --quiet", "Windows is busy: windows servicing"} {
+	for _, want := range []string{"Running: toolchain install visual-studio - step 8/30", "Waiting on: vs_setup.exe --quiet", "Windows is busy: windows servicing"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("busy details missing %q:\n%s", want, joined)
 		}
@@ -419,7 +419,7 @@ func TestSummarizeStaleDeployFrameWithRunningTask(t *testing.T) {
 	if v.Level != LevelBusy {
 		t.Fatalf("level=%v want busy", v.Level)
 	}
-	if strings.Contains(v.Headline, "not requested") || !strings.Contains(v.Headline, "fenpod.catalog-plan") {
+	if strings.Contains(v.Headline, "not requested") || !strings.Contains(v.Headline, "software install") {
 		t.Fatalf("headline=%q", v.Headline)
 	}
 }
@@ -471,6 +471,21 @@ func TestShortCommand(t *testing.T) {
 	for in, want := range cases {
 		if got := shortCommand(in); got != want {
 			t.Errorf("shortCommand(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestTaskWords(t *testing.T) {
+	cases := map[string]string{
+		"fenpod.catalog-plan":                                "software install",
+		"fenpod.toolchain-install visual-studio - step 8/30": "toolchain install visual-studio - step 8/30",
+		"fenpod.something-new":                               "fenpod.something-new",
+		"deploy":                                             "deploy",
+		"":                                                   "",
+	}
+	for in, want := range cases {
+		if got := taskWords(in); got != want {
+			t.Errorf("taskWords(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

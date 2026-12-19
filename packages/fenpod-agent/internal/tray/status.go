@@ -170,7 +170,7 @@ func Summarize(st Status, fetchErr error) View {
 		// The ok/error frame belongs to an earlier deploy (e.g. a guest apply
 		// started after project up finished): show the task that runs now.
 		v.Level = LevelBusy
-		v.Headline = "Fenpod agent: " + v.Task
+		v.Headline = "Fenpod agent: " + taskWords(v.Task)
 	case deployDone:
 		v.Level = LevelIdle
 		v.DeploySucceeded = true
@@ -198,7 +198,7 @@ func Summarize(st Status, fetchErr error) View {
 		}
 	case v.Task != "":
 		v.Level = LevelBusy
-		v.Headline = "Fenpod agent: " + v.Task
+		v.Headline = "Fenpod agent: " + taskWords(v.Task)
 	case st.RebootPending:
 		v.Level = LevelWarn
 		v.Headline = "Fenpod agent: reboot pending"
@@ -249,7 +249,7 @@ func Summarize(st Status, fetchErr error) View {
 	}
 	if !v.Progress.Present {
 		if v.Task != "" {
-			v.Details = append(v.Details, "Running: "+v.Task)
+			v.Details = append(v.Details, "Running: "+taskWords(v.Task))
 			// The step is deliberately not part of Task: it changes often and must not look
 			// like one task ending and another starting.
 			if step := strings.TrimSpace(st.Activity.Activity.Step); step != "" {
@@ -532,4 +532,34 @@ func shortCommand(s string) string {
 		program = program[i+1:]
 	}
 	return strings.TrimSpace(program + " " + strings.TrimSpace(strings.TrimPrefix(s[end:], `"`)))
+}
+
+// taskNames are the words shown for the agent's task types.
+var taskNames = map[string]string{
+	"fenpod.catalog-plan":            "software install",
+	"fenpod.catalog-package":         "package install",
+	"fenpod.guest-script":            "project script",
+	"fenpod.guest-url-catalog":       "file downloads",
+	"fenpod.toolchain-install":       "toolchain install",
+	"fenpod.install-virtio-drivers":  "driver install",
+	"fenpod.optional-features-apply": "Windows features",
+	"fenpod.agent-upgrade":           "agent upgrade",
+	"fenpod.repo-sync":               "repository sync",
+	"fenpod.software-inventory":      "software inventory",
+	"fenpod.enable-rdp":              "Remote Desktop setup",
+}
+
+// taskWords replaces the task type a task description starts with by words and
+// keeps what follows it (a label, a step). Unknown types are shown as they are.
+func taskWords(task string) string {
+	task = strings.TrimSpace(task)
+	id, rest, _ := strings.Cut(task, " ")
+	name, ok := taskNames[id]
+	if !ok {
+		return task
+	}
+	if rest = strings.TrimSpace(rest); rest != "" {
+		return name + " " + rest
+	}
+	return name
 }
