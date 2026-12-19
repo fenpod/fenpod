@@ -125,7 +125,15 @@ func TestPruneSupersededRepacked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kept != neu || len(removed) != 1 || removed[0] != old {
+	// Listing follows linked folders (on macOS the temp folder is under a link,
+	// /var -> /private/var), so compare real paths.
+	real := func(p string) string {
+		if r, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
+			return filepath.Join(r, filepath.Base(p))
+		}
+		return p
+	}
+	if real(kept) != real(neu) || len(removed) != 1 || real(removed[0]) != real(old) {
 		t.Fatalf("kept=%s removed=%v", kept, removed)
 	}
 	if _, err := os.Stat(old); !os.IsNotExist(err) {

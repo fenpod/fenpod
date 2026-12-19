@@ -39,7 +39,17 @@ func TestSystemDiskArgsAllOptions(t *testing.T) {
 	}
 }
 
+// pinLinuxDiskTuning runs a test with the Linux rules, where native and
+// io_uring AIO are allowed, whatever the host running the tests.
+func pinLinuxDiskTuning(t *testing.T) {
+	t.Helper()
+	old := diskTuningGOOS
+	diskTuningGOOS = "linux"
+	t.Cleanup(func() { diskTuningGOOS = old })
+}
+
 func TestDiskTuningFromEnv(t *testing.T) {
+	pinLinuxDiskTuning(t)
 	base := DiskTuning{Cache: "writeback", AIO: "threads", Discard: true}
 	got := diskTuningFromEnv(base, envOf(nil))
 	if got != base {
@@ -60,6 +70,7 @@ func TestDiskTuningFromEnv(t *testing.T) {
 }
 
 func TestDiskTuningNativeAIOForcesDirectIO(t *testing.T) {
+	pinLinuxDiskTuning(t)
 	got := diskTuningFromEnv(DiskTuning{Cache: "writeback"}, envOf(map[string]string{"FENPOD_QEMU_DISK_AIO": "native"}))
 	if got.Cache != "none" {
 		t.Fatalf("aio=native needs cache=none, got %+v", got)
