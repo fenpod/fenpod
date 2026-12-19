@@ -108,59 +108,57 @@ func busyProcesses() (busy, resident []string, desktop bool) {
 	defer windows.CloseHandle(snap)
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
-	type procEntry struct {
-		pid, parent uint32
-		name        string
-	}
-	var procs []procEntry
+	var procs []procInfo
+	var names []string
 	for err = windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
-		procs = append(procs, procEntry{entry.ProcessID, entry.ParentProcessID, strings.ToLower(windows.UTF16ToString(entry.ExeFile[:]))})
+		procs = append(procs, procInfo{pid: entry.ProcessID, parent: entry.ParentProcessID})
+		names = append(names, strings.ToLower(windows.UTF16ToString(entry.ExeFile[:])))
 	}
 	// An msiexec with a live child (an EXE custom action, a resumed bundle) is at
-	// work even when msiexec itself is idle.
-	hasChild := map[uint32]bool{}
-	for _, p := range procs {
-		if p.parent != 0 && p.parent != p.pid {
-			hasChild[p.parent] = true
+	// work even when msiexec itself is idle. Creation times are read only for the
+	// msiexec processes and their children.
+	msiexecs := map[uint32]bool{}
+	for i, p := range procs {
+		if names[i] == "msiexec.exe" {
+			msiexecs[p.pid] = true
 		}
 	}
-	installerTxn := -1 // probed once, only when an msiexec runs
+	if len(msiexecs) > 0 {
+		for i, p := range procs {
+			if msiexecs[p.pid] || msiexecs[p.parent] {
+				procs[i].created = processCreated(p.pid)
+			}
+		}
+	}
+	hasChild := parentsWithLiveChild(procs, msiexecs)
+	installerTxn := false
+	if len(msiexecs) > 0 {
+		installerTxn = installerTransactionActive(probeMSIExecuteMutex(), probeInstallerInProgressKey())
+	}
 	seenBusy := map[string]bool{}
 	seenResident := map[string]bool{}
 	alive := map[uint32]bool{}
-	for _, p := range procs {
-		name := p.name
-		entry.ProcessID = p.pid
+	for i, p := range procs {
+		name := names[i]
 		if name == "explorer.exe" {
 			desktop = true
 		}
-		if _, ok := quiescenceBusyProcesses[name]; !ok {
+		_, known := quiescenceBusyProcesses[name]
+		if known && ambiguousSetupNames[name] && !isWindowsSetupImage(processImagePath(p.pid)) {
 			continue
 		}
-		if ambiguousSetupNames[name] && !isWindowsSetupImage(processImagePath(entry.ProcessID)) {
-			continue
+		pid := p.pid
+		active := func() bool {
+			alive[pid] = true
+			usage, measured := processUsage(pid)
+			return hostActivity.active(pid, usage, measured)
 		}
-		if name == "msiexec.exe" {
-			if installerTxn < 0 {
-				installerTxn = 0
-				if installerTransactionActive(probeMSIExecuteMutex(), probeInstallerInProgressKey()) {
-					installerTxn = 1
-				}
-			}
-			if msiexecAtWork(installerTxn == 1, hasChild[p.pid]) {
-				seenBusy[name] = true
-				continue
-			}
+		switch classifyProcess(name, known, installerTxn, hasChild[pid], active) {
+		case verdictBusy:
+			seenBusy[name] = true
+		case verdictResident:
+			seenResident[name] = true
 		}
-		if lingeringHostProcesses[name] {
-			alive[entry.ProcessID] = true
-			usage, measured := processUsage(entry.ProcessID)
-			if !hostActivity.active(entry.ProcessID, usage, measured) {
-				seenResident[name] = true
-				continue
-			}
-		}
-		seenBusy[name] = true
 	}
 	hostActivity.forget(alive)
 	for name := range seenBusy {
@@ -214,6 +212,20 @@ func probeInstallerInProgressKey() probeState {
 		return probeAbsent
 	}
 	return probeUnknown
+}
+
+// processCreated returns the creation time of a process, or zero when it cannot be read.
+func processCreated(pid uint32) time.Time {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return time.Time{}
+	}
+	defer windows.CloseHandle(h)
+	var creation, exit, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(h, &creation, &exit, &kernel, &user); err != nil {
+		return time.Time{}
+	}
+	return time.Unix(0, creation.Nanoseconds())
 }
 
 // processUsage reads the cumulative CPU time and I/O volume of a process. It works on

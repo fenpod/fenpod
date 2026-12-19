@@ -126,7 +126,9 @@ const (
 // installerTransactionActive reports whether a Windows Installer transaction runs,
 // from the _MSIExecute mutex and the Installer\InProgress key. A probe that cannot be
 // read counts as a transaction: the quiet signal lets the host restart Windows and
-// start the next install, so in doubt the guest is busy.
+// start the next install, so in doubt the guest is busy. A key left behind by a
+// crashed install keeps a running msiexec busy; the host's quiet wait has its own
+// time limit (FENPOD_POST_SETUPCOMPLETE_QUIET_WAIT_SEC), so this delays, never blocks.
 func installerTransactionActive(mutex, inProgressKey probeState) bool {
 	return mutex != probeAbsent || inProgressKey != probeAbsent
 }
@@ -136,4 +138,61 @@ func installerTransactionActive(mutex, inProgressKey probeState) bool {
 // its child processes (an EXE custom action, a bundle) still runs.
 func msiexecAtWork(transaction, liveChild bool) bool {
 	return transaction || liveChild
+}
+
+// procInfo is one entry of the process list: its id, its parent's id, and its
+// creation time (zero when it could not be read).
+type procInfo struct {
+	pid, parent uint32
+	created     time.Time
+}
+
+// parentsWithLiveChild returns the ids of the given parents that have a running child.
+// Windows reuses process ids and keeps a dead parent's id in its orphans, so a child
+// only counts when it was created after the parent. An unknown creation time counts
+// as a child: in doubt the parent is busy.
+func parentsWithLiveChild(procs []procInfo, parents map[uint32]bool) map[uint32]bool {
+	created := map[uint32]time.Time{}
+	for _, p := range procs {
+		if parents[p.pid] {
+			created[p.pid] = p.created
+		}
+	}
+	out := map[uint32]bool{}
+	for _, p := range procs {
+		if p.parent == 0 || p.parent == p.pid || !parents[p.parent] {
+			continue
+		}
+		pc := created[p.parent]
+		if pc.IsZero() || p.created.IsZero() || !p.created.Before(pc) {
+			out[p.parent] = true
+		}
+	}
+	return out
+}
+
+// processVerdict is how one listed process counts in a quiescence sample.
+type processVerdict int
+
+const (
+	verdictIgnored  processVerdict = iota // not a process that means work
+	verdictBusy                           // working
+	verdictResident                       // loaded but idle
+)
+
+// classifyProcess decides how a process counts. msiexec with an open transaction or a
+// live child is busy without looking at its own CPU or I/O. A lingering host is
+// resident while active() says it is idle; active is only called for those hosts.
+// known says whether the name is in the busy-process list.
+func classifyProcess(name string, known, transaction, liveChild bool, active func() bool) processVerdict {
+	if !known {
+		return verdictIgnored
+	}
+	if name == "msiexec.exe" && msiexecAtWork(transaction, liveChild) {
+		return verdictBusy
+	}
+	if lingeringHostProcesses[name] && !active() {
+		return verdictResident
+	}
+	return verdictBusy
 }
