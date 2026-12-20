@@ -28,7 +28,7 @@ func Fingerprint(sourceISO, autounattendXML, driverTree, provisioningStaging str
 		return "", fmt.Errorf("autounattend: %w", err)
 	}
 	h.Write(xmlBytes)
-	if err := hashViostorMarker(h, driverTree); err != nil {
+	if err := hashDriverTree(h, driverTree); err != nil {
 		return "", err
 	}
 	if provisioningStaging != "" {
@@ -50,7 +50,7 @@ func MinimalFingerprint(sourceISO, driverTree, provisioningStaging string) (stri
 	}
 	h.Write([]byte(fmt.Sprintf("%d", st.ModTime().UnixNano())))
 	h.Write([]byte(fmt.Sprintf("%d", st.Size())))
-	if err := hashViostorMarker(h, driverTree); err != nil {
+	if err := hashDriverTree(h, driverTree); err != nil {
 		return "", err
 	}
 	if provisioningStaging != "" {
@@ -61,23 +61,13 @@ func MinimalFingerprint(sourceISO, driverTree, provisioningStaging string) (stri
 	return hex.EncodeToString(h.Sum(nil))[:16], nil
 }
 
-func hashViostorMarker(h io.Writer, driverTree string) error {
+// hashDriverTree covers every driver file: an ISO built from an incomplete set must
+// not be reused once the set is complete.
+func hashDriverTree(h io.Writer, driverTree string) error {
 	if driverTree == "" {
 		return nil
 	}
-	marker := filepath.Join(driverTree, ViostorInfRel())
-	st, err := os.Stat(marker)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	if _, err := h.Write([]byte(fmt.Sprintf("%d", st.ModTime().UnixNano()))); err != nil {
-		return err
-	}
-	_, err = h.Write([]byte(fmt.Sprintf("%d", st.Size())))
-	return err
+	return hashTree(h, driverTree)
 }
 
 func hashTree(h io.Writer, root string) error {

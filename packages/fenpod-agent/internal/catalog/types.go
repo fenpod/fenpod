@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"time"
+
 	corecatalog "github.com/fenpod/fenpod/packages/fenpod-core/catalog"
 
 	"github.com/fenpod/fenpod/packages/fenpod-agent/internal/fsutil"
@@ -66,6 +68,8 @@ type RunState struct {
 	// winget step asked (lower-cased ids); wingetInstalledAsked says it was asked.
 	wingetInstalled      map[string]bool
 	wingetInstalledAsked bool
+	// networkWaited is the time spent waiting for the internet so far.
+	networkWaited time.Duration
 }
 
 // ProviderContext carries runtime dependencies for provider steps.

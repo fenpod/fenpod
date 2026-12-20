@@ -114,6 +114,7 @@ func ensurePostInstallRestart(client *agent.Client, vmDir string, freshInstall b
 		pub.BeginPhase(deployprogress.PhasePostSetupReboot, "waiting for guest quiet before reboot")
 	}
 	quietBudget := env.PostSetupCompleteQuietWait()
+	printDue := everyInterval(30 * time.Second)
 	quietOK, quietDetail := client.WaitQuietForReboot(postSetupCompleteQuietDrainOpts(quietBudget,
 		func(elapsed time.Duration, activeBusy []string, guestDetail []string) {
 			if pub := deployprogress.Active(); pub != nil {
@@ -123,7 +124,7 @@ func ensurePostInstallRestart(client *agent.Client, vmDir string, freshInstall b
 				}
 				pub.TickWait(elapsed, quietBudget, msg)
 			}
-			if elapsed > 0 && int(elapsed.Seconds())%30 == 0 {
+			if printDue(elapsed) {
 				if len(activeBusy) == 0 {
 					fmt.Fprintf(os.Stderr, "  still waiting for min quiet (%s elapsed)\n", elapsed)
 				} else {

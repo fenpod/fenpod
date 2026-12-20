@@ -135,6 +135,11 @@ func LoadPNG(path string) (RGBImage, error) {
 	if err != nil {
 		return RGBImage{}, err
 	}
+	return decodePNG(data, path)
+}
+
+// decodePNG decodes a PNG; path only names it in errors.
+func decodePNG(data []byte, path string) (RGBImage, error) {
 	if !bytes.HasPrefix(data, []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}) {
 		return RGBImage{}, fmt.Errorf("not a PNG: %s", path)
 	}

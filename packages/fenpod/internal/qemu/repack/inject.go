@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/fenpod/fenpod/packages/fenpod/internal/env"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu/virtio"
@@ -18,6 +19,14 @@ func CopyDriverTree(driverTree, isoRoot string) error {
 		}
 		if err := copyTree(src, filepath.Join(isoRoot, top)); err != nil {
 			return err
+		}
+		folder := filepath.ToSlash(filepath.Join(top, "w11", VirtioWinArchDir()))
+		dir := filepath.Join(driverTree, filepath.FromSlash(folder))
+		if inf := driverInfs()[folder]; fileExists(filepath.Join(dir, inf)) {
+			if missing := missingInfFiles(dir, inf); len(missing) > 0 {
+				return fmt.Errorf("driver folder %s lacks %s, which %s needs — Windows Setup would stop with 0x80070002",
+					dir, strings.Join(missing, ", "), inf)
+			}
 		}
 	}
 	marker := filepath.Join(isoRoot, ViostorInfRel())
@@ -91,11 +100,9 @@ func driverTreeFolders() []string {
 	}
 }
 
-// driverTreeReady reports whether treeRoot already holds both drivers.
+// driverTreeReady reports whether treeRoot holds both drivers, with every file they need.
 func driverTreeReady(treeRoot string) bool {
-	arch := VirtioWinArchDir()
-	return fileExists(filepath.Join(treeRoot, "viostor", "w11", arch, "viostor.inf")) &&
-		fileExists(filepath.Join(treeRoot, "NetKVM", "w11", arch, "netkvm.inf"))
+	return len(missingDriverFiles(treeRoot)) == 0
 }
 
 // EnsureDriverTree returns the folder with the drivers Windows Setup needs, in
@@ -128,40 +135,4 @@ func EnsureDriverTree(virtioISO, cacheDir string) (string, error) {
 		}
 	}
 	return EnsureDriverTreeFromVirtioISO(path, guestTree)
-}
-
-// EnsureDriverTreeFromVirtioISO extracts viostor/NetKVM for the host arch into treeRoot.
-func EnsureDriverTreeFromVirtioISO(virtioISO, treeRoot string) (string, error) {
-	if !fileExists(virtioISO) {
-		return "", fmt.Errorf("virtio-win.iso not found: %s", virtioISO)
-	}
-	arch := VirtioWinArchDir()
-	marker := filepath.Join(treeRoot, "viostor", "w11", arch, "viostor.inf")
-	if fileExists(marker) {
-		return treeRoot, nil
-	}
-	if err := os.MkdirAll(treeRoot, 0o755); err != nil {
-		return "", err
-	}
-	members := driverTreeFolders()
-	var tool string
-	var args []string
-	if bsdtar, err := LookPath("bsdtar"); err == nil {
-		tool, args = bsdtar, append([]string{"-xf", virtioISO, "-C", treeRoot}, members...)
-	} else if z, err := lookPath7z(); err == nil {
-		// 7z extracts the named folders recursively; same layout as bsdtar.
-		tool, args = z, append([]string{"x", "-y", "-o" + treeRoot, virtioISO}, members...)
-	} else {
-		return "", fmt.Errorf(
-			"neither bsdtar nor 7z found — needed to extract virtio drivers from %s (%s)",
-			virtioISO, isoToolInstallHint(),
-		)
-	}
-	if err := RunCommand(tool, args...); err != nil {
-		return "", fmt.Errorf("extract virtio drivers: %w", err)
-	}
-	if !fileExists(marker) {
-		return "", fmt.Errorf("virtio ISO missing %s after extract", marker)
-	}
-	return treeRoot, nil
 }

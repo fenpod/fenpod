@@ -146,7 +146,8 @@ func regionBrightFraction(image RGBImage, x0, y0, x1, y1, thr float64) float64 {
 }
 
 // heuristicTianocore distinguishes TianoCore splash variants when templates miss.
-// "Start boot option" keeps the logo mid-screen; Automatic Repair lights the lower band.
+// "Start boot option" keeps the logo mid-screen; a starting Windows lights the lower band, and only the
+// words tell Automatic Repair from a normal start.
 func heuristicTianocore(image RGBImage) (InstallPhase, float64) {
 	mean, std := ImageLuminanceStats(image)
 	if mean > 35 || mean < 2 || std < 15 {
@@ -159,7 +160,12 @@ func heuristicTianocore(image RGBImage) (InstallPhase, float64) {
 	lower := regionBrightFraction(image, 0.25, 0.70, 0.75, 0.90, 180)
 	midLogoTail := regionBrightFraction(image, 0.25, 0.50, 0.75, 0.70, 180)
 	if lower > 0.003 && midLogoTail < 0.01 {
-		return PhaseAutomaticRepair, 0.72
+		if showsRepairText(image) {
+			return PhaseAutomaticRepair, 0.72
+		}
+		// Windows is starting: the spinner, or a message such as "Getting devices
+		// ready". The firmware's boot manager shows neither.
+		return PhaseUnknown, 0.72
 	}
 	if midLogoTail > 0.01 || regionBrightFraction(image, 0.25, 0.85, 0.75, 0.98, 180) > 0.002 {
 		return PhaseUEFIBootManager, 0.72
@@ -234,6 +240,11 @@ func matchTemplates(screenshot RGBImage, templateSet *PhaseTemplateSet) *Match {
 	for _, ref := range templateSet.Templates {
 		tmpl, err := LoadPNG(ref.Path)
 		if err != nil {
+			continue
+		}
+		// The boot logo makes up most of this screen, so a normal start scores
+		// nearly as high as a repair (0.98): the words decide.
+		if InstallPhase(ref.Phase) == PhaseAutomaticRepair && !showsRepairText(screenshot) {
 			continue
 		}
 		score := TemplateMatchScore(screenshot, tmpl, templateSet.CompareWidth, ref.Region)

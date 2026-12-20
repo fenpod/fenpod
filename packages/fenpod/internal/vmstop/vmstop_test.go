@@ -114,3 +114,15 @@ func TestGracefulOnStoppedVM(t *testing.T) {
 		t.Fatalf("got %+v err=%v", res, err)
 	}
 }
+
+func TestGracefulWaitsForWindowsUpdateByDefault(t *testing.T) {
+	// Windows Update held the shutdown for longer than the old two-minute limit.
+	f := &fakeVM{now: time.Unix(1000, 0), honoursAgent: true, offAfter: 5 * time.Minute}
+	res, err := Graceful("vm", f.options(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Elapsed < 5*time.Minute || f.acpiCalls != 1 {
+		t.Fatalf("got %+v acpi=%d", res, f.acpiCalls)
+	}
+}

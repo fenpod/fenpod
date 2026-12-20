@@ -106,6 +106,9 @@ func wingetInstall(ctx context.Context, install InstallSpec, log func(string), p
 			progress("skipped", pkg+" already present (winget exit "+fmt.Sprint(code)+")")
 			return StepResult{Status: "skipped", ExitCode: 0}, nil
 		}
+		if IsWingetNetworkExit(code) {
+			return StepResult{}, wingetNetworkError(code, pkg)
+		}
 		return StepResult{}, fmt.Errorf("winget exit %d for %s: %w", code, pkg, err)
 	}
 	noteReboot(state, code)

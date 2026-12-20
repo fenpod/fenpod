@@ -15,24 +15,26 @@ func timeoutPlan(steps ...map[string]any) map[string]any {
 
 func TestCatalogPlanTimeoutAddsUpStepLimits(t *testing.T) {
 	t.Setenv("FENPOD_CATALOG_PLAN_TIMEOUT_SEC", "")
-	// Nothing to do, or little: still an hour.
+	// 10 min between steps, 30 min waiting for the internet, 20 min to install again.
+	const margin = time.Hour
+	// Nothing to do: still an hour.
 	if got := catalogPlanTimeout(timeoutPlan()); got != time.Hour {
 		t.Fatalf("empty plan: %s, want 1h", got)
 	}
 	if got := catalogPlanTimeout(timeoutPlan(map[string]any{
 		"package_id": "tool", "provider": "exe", "install": map[string]any{"timeout_seconds": 300},
-	})); got != time.Hour {
-		t.Fatalf("one short step: %s, want the 1h minimum", got)
+	})); got != 5*time.Minute+margin {
+		t.Fatalf("one short step: %s, want its 5 min and the margin", got)
 	}
 	// Visual Studio with a 3-hour limit plus two winget packages (45 min each) and
-	// a script without a limit (counted as an hour): 3h + 1h30 + 1h + 10 min margin.
+	// a script without a limit (counted as an hour): 3h + 1h30 + 1h + the margin.
 	got := catalogPlanTimeout(timeoutPlan(
 		map[string]any{"package_id": "vs", "provider": "toolchain_recipe", "install": map[string]any{"timeout_seconds": 10800}},
 		map[string]any{"package_id": "git", "provider": "winget", "install": map[string]any{}},
 		map[string]any{"package_id": "chrome", "provider": "winget", "install": map[string]any{}},
 		map[string]any{"package_id": "deploy", "provider": "guest_script", "install": map[string]any{}},
 	))
-	want := 3*time.Hour + 90*time.Minute + time.Hour + 10*time.Minute
+	want := 3*time.Hour + 90*time.Minute + time.Hour + margin
 	if got != want {
 		t.Fatalf("plan limit %s, want %s", got, want)
 	}

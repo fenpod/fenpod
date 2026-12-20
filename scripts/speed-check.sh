@@ -116,6 +116,10 @@ while [ "$run" -le "$RUNS" ]; do
   awk '/^Where the time went/ {show=1; print "   " $0; next} show && /^  / {print "   " $0; next} {show=0}' "$log"
   if grep -q "^Reusing " "$log"; then
     echo "   $(grep -m1 "^Reusing " "$log")"
+  elif [ "$run" -gt 1 ]; then
+    case "$version_line" in
+      *"(pro"*) echo "   NOTE: no saved install was reused, so this was a full build (see $log)" ;;
+    esac
   fi
   run=$((run + 1))
 done
