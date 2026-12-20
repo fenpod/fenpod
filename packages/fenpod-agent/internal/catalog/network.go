@@ -25,14 +25,30 @@ var wingetNetworkExits = map[uint32]bool{
 // IsWingetNetworkExit reports winget exit codes that point to the connection.
 func IsWingetNetworkExit(code int) bool { return wingetNetworkExits[uint32(code)] }
 
-// networkError marks a step that failed because of the connection.
-type networkError struct{ msg string }
+// networkError marks a winget step that looks like it failed because of the connection.
+type networkError struct {
+	code int
+	pkg  string
+}
 
-func (e *networkError) Error() string { return e.msg }
+func (e *networkError) Error() string {
+	return fmt.Sprintf("winget exit %d for %s: Windows %s (0x%x); check the internet connection",
+		e.code, e.pkg, corecatalog.NetworkFailureText, uint32(e.code))
+}
 
-func wingetNetworkError(code int, pkg string) error {
-	return &networkError{fmt.Sprintf("winget exit %d for %s: Windows %s (0x%x); check the internet connection",
-		code, pkg, corecatalog.NetworkFailureText, uint32(code))}
+// onlineError is the error once the connection turned out to work. It leaves out
+// NetworkFailureText, so the host does not tell the user to wait for the connection.
+func (e *networkError) onlineError() error {
+	return fmt.Errorf("winget exit %d for %s: the download failed twice although the internet connection works (0x%x); "+
+		"the package's download link, winget's package source or a proxy may be the cause", e.code, e.pkg, uint32(e.code))
+}
+
+// wingetFailure is the error for a winget run that ended with a failure code.
+func wingetFailure(code int, pkg string, err error) error {
+	if IsWingetNetworkExit(code) {
+		return &networkError{code: code, pkg: pkg}
+	}
+	return fmt.Errorf("winget exit %d for %s: %w", code, pkg, err)
 }
 
 const (
@@ -43,7 +59,8 @@ const (
 // Replaced by tests.
 var (
 	internetReachable = probeInternet
-	networkSleep      = sleepContext
+	networkSleep      = sleepCtx
+	runProviderStep   = RunProviderStep
 )
 
 // probeInternet reports whether one of the servers winget needs answers at all.
@@ -62,24 +79,13 @@ func probeInternet(ctx context.Context) bool {
 	return false
 }
 
-func sleepContext(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
-}
-
 // RunProviderStepWithNetworkRetry runs a step and, when it failed because of the
 // connection, waits for the internet to come back and runs it again. Each run gets
 // the step's whole time limit; the waiting is limited per plan. Any other failure
 // is returned at once.
 func RunProviderStepWithNetworkRetry(ctx context.Context, step Step, pctx ProviderContext) (StepResult, error) {
 	return retryOnNetworkFailure(ctx, step.PackageID, pctx, func() (StepResult, error) {
-		return RunProviderStep(ctx, step, pctx)
+		return runProviderStep(ctx, step, pctx)
 	})
 }
 
@@ -106,7 +112,7 @@ func retryOnNetworkFailure(ctx context.Context, pkgID string, pctx ProviderConte
 		if internetReachable(ctx) {
 			// Back already, or not the connection after all: one more try tells.
 			if retriedOnline {
-				return result, err
+				return result, netErr.onlineError()
 			}
 			retriedOnline = true
 			note(pkgID + ": the download servers answer again - trying once more")

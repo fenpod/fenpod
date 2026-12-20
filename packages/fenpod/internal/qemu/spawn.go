@@ -80,6 +80,7 @@ func SpawnQEMU(argv []string, pidFile string, timeout time.Duration) error {
 		clearInstallHandoffMarkers(vmDir)
 	}
 	env := qemuSubprocessEnv()
+	keepWindowAwake(argv)
 
 	if argvHasDaemonize(argv) && qemuUsesDaemonize() {
 		cmd := exec.Command(argv[0], argv[1:]...)

@@ -3,6 +3,8 @@ package catalog
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +40,7 @@ func failing(runs *int, errs ...error) func() (StepResult, error) {
 	}
 }
 
-var errOffline = wingetNetworkError(0x8A15004B, "Git.Git")
+var errOffline = wingetFailure(0x8A15004B, "Git.Git", errors.New("exit status"))
 
 func TestNetworkFailureWaitsAndRunsTheStepAgain(t *testing.T) {
 	sleeps := stubNetwork(t, false, false, false, true)
@@ -70,6 +72,43 @@ func TestNetworkFailureWhileOnlineIsRetriedOnce(t *testing.T) {
 	_, err := retryOnNetworkFailure(context.Background(), "git", ProviderContext{}, failing(&runs, errOffline, errOffline, errOffline))
 	if err == nil || runs != 2 || *sleeps != 0 {
 		t.Fatalf("err=%v runs=%d sleeps=%d", err, runs, *sleeps)
+	}
+	// The connection works: the host must not tell the user to wait for it.
+	if strings.Contains(err.Error(), corecatalog.NetworkFailureText) || !strings.Contains(err.Error(), "0x8a15004b") {
+		t.Fatalf("misleading error: %v", err)
+	}
+	if m := progressWingetErrRe.FindStringSubmatch(err.Error()); m == nil || m[1] != "Git.Git" {
+		t.Fatalf("the status page no longer recognises %q", err)
+	}
+}
+
+func TestWingetFailureMarksOnlyConnectionCodes(t *testing.T) {
+	cause := errors.New("exit status")
+	var netErr *networkError
+	if err := wingetFailure(0x8A150008, "Git.Git", cause); !errors.As(err, &netErr) {
+		t.Fatalf("a failed download is not retried: %v", err)
+	}
+	if err := wingetFailure(1, "Git.Git", cause); errors.As(err, &netErr) || !errors.Is(err, cause) {
+		t.Fatalf("another failure: %v", err)
+	}
+}
+
+func TestRunPlanRetriesAfterALostConnection(t *testing.T) {
+	sleeps := stubNetwork(t, false, true)
+	old := runProviderStep
+	t.Cleanup(func() { runProviderStep = old })
+	runs := 0
+	step := failing(&runs, errOffline)
+	runProviderStep = func(context.Context, Step, ProviderContext) (StepResult, error) { return step() }
+	dir := t.TempDir()
+	plan := Plan{Version: 1, Steps: []Step{{PackageID: "git", Provider: "winget"}}}
+	res, err := RunPlan(context.Background(), plan, nil, "plan.log", dir, false)
+	if err != nil || res.Failures != 0 || runs != 2 || *sleeps != 1 {
+		t.Fatalf("res=%+v err=%v runs=%d sleeps=%d", res, err, runs, *sleeps)
+	}
+	log, err := os.ReadFile(filepath.Join(dir, "plan.log"))
+	if err != nil || !strings.Contains(string(log), "waiting for it to come back") {
+		t.Fatalf("log %q err=%v", log, err)
 	}
 }
 
