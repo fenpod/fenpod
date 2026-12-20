@@ -528,6 +528,17 @@ ARM64 QEMU launch uses **ramfb**. Host window: **Cocoa** on macOS, **GTK** on Li
 
 Window resize for `FENPOD_QEMU_ZOOM≥2`: macOS AppleScript/`System Events` (Accessibility may be required); Linux **xdotool** or **wmctrl** if installed.
 
+**macOS window and App Nap:** macOS slows a program down once its window is hidden or covered (App Nap), and with it the whole VM: a build took about an hour instead of about 20 minutes. QEMU has no option against this, so Fenpod turns App Nap off for QEMU in your macOS settings before it opens the window. The setting stays and also applies to QEMU started by other programs. A value you set yourself is kept:
+
+```sh
+# Back to the macOS default (Fenpod turns App Nap off again when it next opens a window)
+defaults delete qemu-system-aarch64 NSAppSleepDisabled
+# Keep App Nap on for QEMU
+defaults write qemu-system-aarch64 NSAppSleepDisabled -bool NO
+```
+
+`FENPOD_QEMU_ZOOM=off` runs the VM without a window; App Nap then plays no part and the setting is not touched. `fenpod vm-screenshot` shows the screen in both cases.
+
 
 ### RDP feels slow on localhost
 

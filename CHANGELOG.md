@@ -29,9 +29,10 @@ Host CLI 0.1.2, guest agent 0.1.3.
 - The documented Homebrew install goes through a local tap, as current Homebrew refuses a formula given by path. VMs and saved installs live under `~/.fenpod` whatever `FENPOD_HOME` says.
 
 ### Fixed
+- On a Mac, a VM no longer slows down when its window is hidden or covered; a build could take about an hour instead of about 20 minutes. Fenpod turns App Nap off for QEMU in your macOS settings before it opens the window, and says so (see `docs/qemu.md` to undo it).
 - Windows Setup on Apple Silicon no longer stops with error 0x80070002 when the network driver was only partly extracted from the driver ISO. Incomplete driver folders are extracted again, and install media built from them is not reused.
 - `fenpod stop-vm` waits up to 10 minutes for Windows to shut down (it was 2) and returns as soon as it is off. Windows Update can hold a shutdown for minutes; the power was cut in the middle of an update.
-- A software install through winget survives a lost internet connection: the guest waits for it to come back (up to 30 minutes per plan) and installs the package again. If it stays away, the error says so, and `project up` prints the command that continues without building Windows again. It used to fail with only `0x8a15004b`.
+- A software install through winget survives a lost internet connection: the guest waits for it to come back (up to 30 minutes per plan) and installs the package again. If it stays away, the error says so, and `project up` prints the command that continues without building Windows again. It used to fail with only `0x8a15004b`. When the connection works and the download still fails, the error says that instead.
 - The wait for Windows to settle reports its progress every 30 seconds. It could go silent for minutes.
 - A normal Windows start is no longer mistaken for Automatic Repair. A screenshot of the boot logo with its spinner, taken at the wrong moment, stopped a healthy install. Fenpod now looks for the words "Diagnosing your PC".
 - `project up --from-scratch` on an existing VM keeps the record of what the VM is built from. It was deleted with the old VM, so saved installs (Pro) were neither kept nor reused, without a message.

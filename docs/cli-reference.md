@@ -379,7 +379,7 @@ Shut Windows down cleanly, then stop the VM (--force: cut the power at once).
 
 Windows is asked to shut down through the guest agent, or with the ACPI power
 button when the agent cannot be reached. If it is still running after
-`--timeout` seconds (default 120), the VM is powered off and the command says so.
+`--timeout` seconds (default 600), the VM is powered off and the command says so.
 
 - Edition: Community · ⚠️ changes VMs/host
 
