@@ -399,6 +399,9 @@ catalogPlanLoop:
 			Project:              opts.Project,
 			IncludeGuestLogHints: true,
 		})
+		if hint := networkFailureHint(errMsg, opts.Project, opts.VMDir); hint != "" {
+			fmt.Fprintln(os.Stderr, hint)
+		}
 		fb := observability.EmitGuestFailureDiagnostics(
 			"guest catalog plan apply", client, opts.VMDir, opts.Project, hr,
 		)

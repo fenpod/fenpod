@@ -12,6 +12,7 @@ import (
 	"github.com/fenpod/fenpod/packages/fenpod/internal/prefetch"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/project"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu"
+	"github.com/fenpod/fenpod/packages/fenpod/internal/qemu/repack"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/scratch"
 	"github.com/fenpod/fenpod/packages/fenpod/internal/state"
 )
@@ -52,9 +53,17 @@ func destroyForFromScratch(opts *Options, res *Result) error {
 	if destroyFn == nil {
 		destroyFn = qemu.DestroyVM
 	}
+	// The install ISO is prepared before this step and recorded in the VM's folder.
+	// Without that record no saved install can be reused or kept.
+	record, recordErr := repack.ReadVMInstallRecord(vmDir)
 	destroyed, err := destroyFn(opts.VMName, true)
 	if err != nil {
 		return fmt.Errorf("from-scratch destroy: %w", err)
+	}
+	if recordErr == nil {
+		if err := repack.WriteVMInstallRecord(vmDir, record); err != nil {
+			return fmt.Errorf("from-scratch: keep the install record: %w", err)
+		}
 	}
 	res.Warnings = append(res.Warnings, destroyed.Message)
 	res.VMDir = vmDir

@@ -51,9 +51,10 @@ func drainPendingServicingReboot(
 	if quietBudget > 15*time.Minute {
 		quietBudget = 15 * time.Minute
 	}
+	printDue := everyInterval(30 * time.Second)
 	quietOK, quietDetail := client.WaitQuietForReboot(postSetupCompleteQuietDrainOpts(quietBudget,
 		func(elapsed time.Duration, activeBusy []string, guestDetail []string) {
-			if elapsed > 0 && int(elapsed.Seconds())%30 == 0 {
+			if printDue(elapsed) {
 				if len(activeBusy) == 0 {
 					fmt.Fprintf(os.Stderr, "  servicing reboot: still waiting for min quiet (%s)\n", elapsed.Round(time.Second))
 				} else {

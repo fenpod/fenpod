@@ -16,8 +16,9 @@ const (
 	// script, a toolchain recipe) counts for in the plan's total.
 	unboundedStepSec = 3600
 	// catalogPlanMarginSec covers what happens between steps: probes, logging,
-	// waits for Windows to be idle.
-	catalogPlanMarginSec = 600
+	// waits for Windows to be idle, and waiting for a lost internet connection and
+	// the installs that are run again after it.
+	catalogPlanMarginSec = 600 + corecatalog.NetworkWaitSec + 1200
 )
 
 // catalogPlanTimeout is how long the host waits for the guest to finish a whole

@@ -39,11 +39,11 @@ GIT_COMMIT="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS="-s -w -X github.com/fenpod/fenpod/packages/fenpod-agent/internal/version.BuildTime=${BUILD_TIME} -X github.com/fenpod/fenpod/packages/fenpod-agent/internal/version.GitCommit=${GIT_COMMIT}"
 
 echo "Building windows/amd64 ($EDITION ${GIT_COMMIT} @ ${BUILD_TIME})..."
-GOOS=windows GOARCH=amd64 go build -trimpath "${build_tags[@]}" -ldflags="$LDFLAGS" \
+GOOS=windows GOARCH=amd64 go build -trimpath ${build_tags[@]+"${build_tags[@]}"} -ldflags="$LDFLAGS" \
   -o "$DIST/fenpod-agent-windows-amd64.exe" "$ROOT/cmd/fenpod-agent"
 
 echo "Building windows/arm64 ($EDITION ${GIT_COMMIT} @ ${BUILD_TIME})..."
-GOOS=windows GOARCH=arm64 go build -trimpath "${build_tags[@]}" -ldflags="$LDFLAGS" \
+GOOS=windows GOARCH=arm64 go build -trimpath ${build_tags[@]+"${build_tags[@]}"} -ldflags="$LDFLAGS" \
   -o "$DIST/fenpod-agent-windows-arm64.exe" "$ROOT/cmd/fenpod-agent"
 
 echo "Running simulated upgrade tests..."

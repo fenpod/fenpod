@@ -455,6 +455,9 @@ func restoreSavedInstallLevel(opts *Options, spec qemu.CreateVmSpec, vmDir, soft
 	}
 	req, ok := installcache.RequestFor(spec, vmDir)
 	if !ok {
+		if software == "" { // asked last: say it once
+			fmt.Fprintln(os.Stderr, "Saved installs are not used for this VM: Fenpod cannot tell exactly what it is built from")
+		}
 		return false, "", nil
 	}
 	req.SoftwareFingerprint = software

@@ -19,7 +19,14 @@ import (
 )
 
 // DefaultTimeout is how long a clean shutdown may take before Graceful gives up.
-const DefaultTimeout = 120 * time.Second
+//
+// Windows lets its update services finish before it powers off, which takes minutes
+// when an update is being installed. Graceful returns as soon as the VM is off, so a
+// long limit costs nothing in the usual case.
+const DefaultTimeout = 10 * time.Minute
+
+// maxNudgeDelay is the longest wait before the power button is pressed as well.
+const maxNudgeDelay = time.Minute
 
 // Method says how the guest was asked to shut down.
 type Method string
@@ -88,9 +95,9 @@ func Graceful(vmName string, opts Options) (Result, error) {
 		if ierr == nil && st != qemu.VMRunning {
 			return Result{Method: method, Elapsed: o.now().Sub(started)}, nil
 		}
-		// Halfway: the agent took the request but Windows is still up. The power
+		// Halfway, or after a minute: the agent took the request but Windows is still up. The power
 		// button is harmless if a shutdown is already under way.
-		if !nudged && o.now().Sub(started) >= o.Timeout/2 {
+		if !nudged && o.now().Sub(started) >= min(o.Timeout/2, maxNudgeDelay) {
 			nudged = true
 			_ = o.acpiPowerdown(vmDir)
 		}

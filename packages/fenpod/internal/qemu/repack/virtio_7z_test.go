@@ -26,11 +26,8 @@ func TestEnsureDriverTreeFallsBackTo7z(t *testing.T) {
 	tree := filepath.Join(dir, "tree")
 	RunCommand = func(name string, args ...string) error {
 		gotTool, gotArgs = name, args
-		inf := filepath.Join(tree, "viostor", "w11", VirtioWinArchDir(), "viostor.inf")
-		if err := os.MkdirAll(filepath.Dir(inf), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(inf, []byte("inf"), 0o644)
+		writeDrivers(t, strings.TrimPrefix(args[2], "-o"))
+		return nil
 	}
 	if _, err := EnsureDriverTreeFromVirtioISO(iso, tree); err != nil {
 		t.Fatalf("unexpected error: %v", err)

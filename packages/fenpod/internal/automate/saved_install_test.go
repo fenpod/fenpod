@@ -220,3 +220,38 @@ func TestRestorePrefersAVMSavedWithTheSameSoftware(t *testing.T) {
 		t.Fatalf("restored=%v withSoftware=%v err=%v", restored, withSoftware, err)
 	}
 }
+
+// The install ISO is prepared, and recorded in the VM's folder, before --from-scratch
+// deletes that folder. The rebuild must still find the saved install.
+func TestFromScratchStillFindsTheSavedInstall(t *testing.T) {
+	if _, err := qemu.DetectLaunchProfile(); err != nil {
+		t.Skip("no supported host profile: ", err)
+	}
+	opts, spec, vmDir, _ := savedInstallFixture(t)
+	old := filepath.Join(vmDir, "vm1.qcow2")
+	if err := os.WriteFile(old, []byte("old disk"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts.CreateSpec = spec
+	opts.FromScratch, opts.ConfirmDestroy = true, true
+	opts.Inspect = qemu.InspectVM
+	opts.DestroyVM = qemu.DestroyVM
+	opts.CreateVM = func(qemu.CreateVmSpec) (qemu.CreateResult, error) {
+		t.Fatal("Windows Setup was started although an install is saved")
+		return qemu.CreateResult{}, nil
+	}
+	store := &fakeDisks{restore: func(req ext.InstalledDiskRequest) (bool, string, error) {
+		if _, err := os.Stat(old); !os.IsNotExist(err) {
+			t.Fatal("the old disk is still there")
+		}
+		return true, "Reusing the Windows install", os.WriteFile(req.DiskPath, []byte("disk"), 0o644)
+	}}
+	opts.InstalledDisks = store
+	res := &Result{}
+	if _, _, err := runCreateVM(opts, res); err != nil {
+		t.Fatal(err)
+	}
+	if !res.RestoredInstall || len(store.restoreReq) != 1 || store.restoreReq[0].InstallFingerprint != "fp1" {
+		t.Fatalf("restored=%v requests=%+v", res.RestoredInstall, store.restoreReq)
+	}
+}

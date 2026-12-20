@@ -92,7 +92,7 @@ func RunPlan(ctx context.Context, plan Plan, rep *progress.Reporter, logPath, wo
 			_ = rep.Send(progress.StatusFromProvider(st), msg)
 		}
 
-		result, err := RunProviderStep(ctx, step, ProviderContext{
+		result, err := RunProviderStepWithNetworkRetry(ctx, step, ProviderContext{
 			LogPath:    logPath,
 			OnProgress: onProgress,
 			State:      runState,
