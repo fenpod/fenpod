@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.2 — unreleased
+## v0.1.2 — 2026-12-22
 
 Host CLI 0.1.2, guest agent 0.1.3.
 
